@@ -1,0 +1,5 @@
+variable_id,short_label,question_wording,scoring_notes,response_type,min,max,low_anchor,high_anchor,compare
+clarity,Clarity,How clear were the instructions?,Higher scores indicate clearer instructions.,numeric,1,5,Very confusing,Very clear,yes
+effort,Effort,How hard was the task?,Higher scores mean more difficulty.,numeric,0,10,Effortless,Extremely hard,yes
+duration,Minutes,How long did it take?,Background value in minutes.,numeric,0,120,,,no
+comment,Comment,What was the task like for you?,Optional written response,text,,,,,

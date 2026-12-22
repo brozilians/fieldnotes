@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; worker-src 'self' blob:; img-src data: blob:; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fieldnotes · Mixed methods</title>
+    <link rel="stylesheet" href="./fieldnotes.css" />
+  </head>
+  <body>
+    <aside class="side">
+      <div class="brand"><i>F</i>Fieldnotes</div>
+      <button class="nav" data-v="library">Study library</button>
+      <div class="cs" id="cs">No study open</div>
+      <button class="nav" data-v="overview">Overview</button
+      ><button class="nav" data-v="setup">Study setup</button
+      ><button class="nav" data-v="participants">Participants <small id="np"></small></button
+      ><button class="nav" data-v="entries">Entries <small id="ne"></small></button
+      ><button class="nav" data-v="codebook">Codebook</button
+      ><button class="nav" data-v="mixed">Mixed methods</button
+      ><button class="nav" data-v="validation">Validation</button
+      ><button class="nav" data-v="dashboard">Results</button
+      ><button class="nav" data-v="privacy">Data and privacy</button>
+      <div class="tools">
+        <button class="btn" id="bn">New study</button><button class="btn" id="bs">Import setup (CSV)</button
+        ><button class="btn" id="bd">Import data (CSV or Excel)</button
+        ><button class="btn" id="smp">Load sample study</button
+        ><button class="btn" id="clr">Delete this study</button
+        ><input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,.xls,.json,text/csv" hidden />
+        <div class="priv" id="priv"></div>
+      </div>
+    </aside>
+    <main id="m" tabindex="-1"></main>
+    <dialog id="dlg"></dialog>
+    <script src="./fieldnotes.js"></script>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+# Allow only the application and its two synthetic datasets.
+*
+!/.gitignore
+!/.nojekyll
+!/README.md
+!/index.html
+!/fieldnotes.js
+!/fieldnotes.css
+!/sw.js
+!/vendor/
+!/vendor/Apache-2.0.txt
+!/vendor/llama.cpp-LICENSE.txt
+!/vendor/wllama-LICENSE.txt
+!/vendor/wllama.js
+!/vendor/wllama.wasm
+!/vendor/xlsx.js
+!/examples/
+!/examples/responses.csv
+!/examples/study-setup.csv
+!/tests/
+!/tests/check.cjs
+!/tests/offline.cjs

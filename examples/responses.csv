@@ -1,0 +1,9 @@
+participant_id,wave,clarity,effort,duration,comment
+P01,Before,1,10,55,"I could not follow the instructions. The task was extremely hard."
+P01,After,5,1,12,"The instructions were crystal clear and the task was easy."
+P02,Before,5,0,47,"I could not follow the instructions. The task was extremely hard."
+P02,After,5,10,26,"The instructions were very clear and I finished effortlessly."
+P03,Before,3,5,24,"I cannot remember."
+P03,After,4,3,21,"I did this in the library with another student."
+P04,Before,,,18,"There were no instructions."
+P04,After,9,0,10,"It was easy."
