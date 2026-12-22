@@ -1,5 +1,7 @@
 # Fieldnotes
 
+[Open Fieldnotes](https://brozilians.github.io/fieldnotes/) · [View deployments](https://github.com/brozilians/fieldnotes/actions)
+
 Fieldnotes compares questionnaire scores with open comments in the browser. The app works as a static site. It needs no API key, account, inference service or build step.
 
 ## Updating the live site
