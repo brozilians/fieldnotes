@@ -173,6 +173,27 @@ await review(todoFor('all'),choice,false);assert.equal(runs,1);assert.equal(S.re
 const summary=aggregatePrompt(stats(),'brief',false).join(' ');assert.ok(summary.includes('divergent 1'));assert.ok(!summary.includes('Very bad'));assert.ok(!summary.includes('p0'));
 assert.ok(V.dashboard().includes('Overall mix'));assert.ok(aiBlock('e1').includes('Very dissatisfied'));assert.ok(results().includes('Divergent or mixed'));
 assert.equal(staleN(),0);q.high='Delighted';assert.equal(staleN(),2);q.high='Very satisfied';
+{
+ const oldStudy=S,oldChoice=choice,oldView=view;
+ S=clone(S);view='mixed';S.analysis='joint';const joint=stamp();
+ S.analysis='blind';const blind=stamp();choice='instruct';
+ const template=S.rows[0];
+ S.rows=Array.from({length:150},(_,i)=>({...template,id:'case'+i,pid:'p'+i}));
+ S.res=Object.fromEntries(S.rows.map((r,i)=>[r.id,{...(i<128?joint:blind),relation:'convergent',tier:'instruct',model:identity('instruct'),confidence:'high'}]));
+ assert.equal(S.rows.filter(r=>S.res[r.id].pv!==stamp().pv).length,128);
+ assert.equal(staleN(),0);assert.equal(compareRows().length,150);
+ choice='online';assert.equal(staleN(),0);S.analysis='joint';assert.equal(staleN(),0);
+ CBK().gen+=' test only';assert.equal(changedRows().length,128);assert.ok(staleNote().includes('128 saved labels'));
+ assert.ok(staleNote().includes('Review instructions changed'));
+ const first=S.res.case0;
+ S.res.case0=withComparison(first,{...blind,model:'Second model',relation:'divergent',confidence:'high'});
+ assert.equal(S.res.case0.relation,'convergent');assert.equal(S.res.case0.alternatives[0].relation,'divergent');
+ assert.ok(aiBlock('case0').includes('Use in Results'));assert.ok(comparePanel().includes('1 of 150'));
+ assert.ok(V.entries().includes('questionHead'));assert.ok(V.participants().includes('View entries'));
+ assert.ok(!methodSettings().includes('Sentiment'));assert.ok(modelPicker().includes('mDeBERTa'));
+ S=oldStudy;choice=oldChoice;view=oldView;
+ console.log('PASS: 150-entry mixed-method study, 128 prior-method labels, real instruction edits, side-by-side preservation');
+}
 const vk=VK();vk.n=2;drawSample();assert.equal(vk.ids.length,2);
 vk.A={e0:'divergent',e1:'convergent'};vk.B={...vk.A};vk.reps=[{map:clone(S.res),model:'Qwen3 4B'}];assert.equal(vstats()[3].k,1);assert.equal(vstats()[5].k,1);
 assert.ok(vReport().includes('Qwen3'));assert.ok(auditMd().includes('Blind scale comparison'));assert.ok(V.validation().includes('Latest comparison'));assert.ok(cbMd().includes('Very dissatisfied'));assert.ok(V.privacy().includes('Where AI runs'));

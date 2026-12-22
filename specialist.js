@@ -122,13 +122,14 @@ function agreementSelect(i, on) {
   specialistReset();
   save();
   render(true);
+  if(view==='specialist')openLearning();
 }
 function agreementControl(s, i) {
   const n = agreedRows(s).length;
   return `<label class="chk"><input type="checkbox" ${DB.agreementSources?.includes(s.id) ? 'checked' : ''} onchange="agreementSelect(${i},this.checked)" ${specialistRun ? 'disabled' : ''}>${esc(s.name)} · ${n} agreed of ${s.val?.ids?.length || 0} sampled</label>`;
 }
 function agreementIntro() {
-  return `<div class="card" style="margin-top:14px"><h2>Learn from matching reviews</h2><p>Allow this study’s matching decisions to teach the multilingual reviewer. Disagreements and adjudicated differences stay out. Changes apply on the next run.</p>${agreementControl(S, Object.values(DB.studies).indexOf(S))}<button class="btn" onclick="view='specialist';render();document.getElementById('progressPanel')?.scrollIntoView()">See model progress</button></div>`;
+  return `<div class="card" style="margin-top:14px"><h2>Learn from matching reviews</h2><p>Allow this study’s matching decisions to teach the multilingual reviewer. Disagreements and adjudicated differences stay out. Changes apply on the next run.</p>${agreementControl(S, Object.values(DB.studies).indexOf(S))}<button class="btn" onclick="view='specialist';render();openLearning()">See model progress</button></div>`;
 }
 function groupAgreements(s) {
   const byId = new Map(
@@ -367,15 +368,35 @@ function suggestEntries({ groups, pool }, targets, report) {
   }
 }
 
+function openLearning(){
+ const panel=$('#learningPanel');if(panel){panel.open=true;panel.scrollIntoView();}
+}
+function saveSpecialistLabels(report){
+ const at=Date.now(),model='Fieldnotes · mDeBERTa',method='Multilingual scale comparison';
+ const pv=specialistStamp();
+ const byEntry=new Map();
+ for(const r of report.rows){
+ if(!byEntry.has(r.id))byEntry.set(r.id,[]);
+ byEntry.get(r.id).push({question:r.label,score:r.value,band:(r.value-S.qs.find(q=>q.id===r.qid).min)/(S.qs.find(q=>q.id===r.qid).max-S.qs.find(q=>q.id===r.qid).min)<.5?'minimum':'maximum',meaning:r.claims[0],verdict:r.result});
+ }
+ for(const r of report.entries){
+ const a={model,tier:'specialist',method,pv,at,relation:r.prediction,evidence:byEntry.get(r.id),why:r.trained?'Whole-response classifier fitted with '+r.trained+' matching coder reviews.':'Original whole-response rule. No coder training used.',examples:[],screened:false};
+ S.res[r.id]=withComparison(S.res[r.id],a);
+ }
+ if(report.entries.length){
+ logRun({at,kind:'review',tier:'specialist',model,method,pv,rows:report.entries.length,ok:report.entries.length,reqs:0,batch:1,ex:0,redact:false});
+ delete S.sum;report.persist=true;
+ }
+}
 function specialistView() {
   if (chk()) return chk();
   const rows = specialistData(S, false),
     eligible = new Set(rows.map((r) => r.id));
   const report = specialistReport?.study === S ? specialistReport : null;
   const busy = !!specialistRun;
-  return `<header class="pageHead"><div><div class="eyebrow">On this device · Experimental</div><h1>Multilingual review</h1></div><button class="btn" onclick="view='mixed';render()">Online AI &amp; Qwen</button></header>
- <button class="btn" onclick="document.getElementById('progressPanel').scrollIntoView()">Model progress &amp; coder learning</button>
- <div class="card"><h2>Compare each answer with the comment</h2>
+  return `<h1>Mixed methods</h1><p class="sub">Compare questionnaire scores with participant comments.</p>
+ <section class="card"><div class="modelTop"><h2>Choose your AI</h2><button class="btn" data-info>How it works</button></div>${modelPicker()}<p class="aiNotice">Fieldnotes checks individual answers locally with mDeBERTa. Choose this for multilingual comments or to learn from coder agreement. It uses scale meanings instead of your codebook.</p></section>
+ <div class="card"><div class="modelTop"><h2>Compare each answer with the comment</h2><button class="btn" onclick="openLearning()">Model progress</button></div>
  <p>mDeBERTa checks both ends of each scale. The first run downloads about 366 MB of public files from Hugging Face and this site. Studies stay in this browser.</p>
  <p class="note">Ready to check ${rows.length} answer${rows.length === 1 ? '' : 's'} across ${eligible.size} ${eligible.size === 1 ? 'entry' : 'entries'}. Middle scores, missing comments and questions without two distinct scale anchors are skipped. A neutral reading may mean ambiguity. Check suggestions before using them.</p>
  <details><summary>Review scale statements</summary><p>Use complete sentences in the language of your comments. Describe what each endpoint means, including reverse-coded items. Set missing anchors in Study setup.</p>
@@ -385,7 +406,7 @@ function specialistView() {
        `<h3>${esc(q.label)}</h3>${['low', 'high'].map((k) => `<label class="directionField">${k === 'low' ? q.min : q.max} · ${esc(q[k] || 'Missing anchor')}<input data-claim="${i}" data-end="${k}" value="${esc(q[k + 'Claim'] || '')}" placeholder="${esc(q.label + ' — ' + (q[k] || ''))}" maxlength="500"></label>`).join('')}`,
    )
    .join('')}<button class="btn" onclick="saveClaims()">Save statements</button></details></div>
- <div class="card" style="margin-top:12px"><h2>Learn from individual answers</h2><p class="note">Select studies for question-level learning. Whole-response learning is separate under Model progress. You can start with none and mark individual answers below. New decisions apply the next time you run a review.</p>
+ <div class="card" style="margin-top:12px"><details><summary>Optional · Learn from individual answers</summary><p class="note">Select studies for question-level learning. Whole-response learning is separate under Model progress. You can start with none and mark individual answers below. New decisions apply the next time you run a review.</p>
  <details><summary>When does learning start?</summary><p>Each run uses your individual answer reviews once there are 12 eligible examples from 3 participant codes covering at least 2 decisions. Until then, the original model makes suggestions. We exclude reserved validation participants and matching comments within each source, plus the current participant code and identical comments across studies. Only combine studies you have permission to reuse.</p></details>
  ${Object.values(DB.studies)
    .map(
@@ -393,11 +414,13 @@ function specialistView() {
        `<label class="chk"><input type="checkbox" data-source="${i}" ${specialistSources().includes(s) ? 'checked' : ''} onchange="saveSources()">${esc(s.name)} · ${specialistData(s, true).length} eligible reviews</label>`,
    )
    .join('')}
- <p class="note">Suggestions are temporary. Your decisions save automatically unless you’re in session-only mode.</p>
- <div class="bar"><button class="btn p" onclick="runSpecialist(false)" ${busy || !rows.length ? 'disabled' : ''}>Review first entry</button><button class="btn" onclick="runSpecialist(true)" ${busy || !rows.length ? 'disabled' : ''}>Review all eligible answers</button>
- <button class="btn" onclick="specialistReset();render()">${busy ? 'Stop' : 'Unload model'}</button><button class="btn" onclick="removeSpecialist()">Remove download</button></div>
+ </details><p class="note">A first-entry preview is temporary. A full review adds new labels to Results and keeps existing labels alongside the new judgments.</p>
+ <div class="bar"><button class="btn p" onclick="runSpecialist(false)" ${busy || !rows.length ? 'disabled' : ''}>Preview first entry</button><button class="btn" onclick="runSpecialist(true)" ${busy || !rows.length ? 'disabled' : ''}>Run Fieldnotes</button>
+ ${busy?'<button class="btn" onclick="specialistReset();render()">Stop</button>':'<details><summary>Manage download</summary><button class="btn" onclick="specialistReset();render()">Unload model</button><button class="btn" onclick="removeSpecialist()">Remove download</button></details>'}</div>
  <p role="status" id="specialistStatus">${esc(specialistRun?.status || report?.status || 'Ready')}</p></div>
- ${entryTable(report)}
+ ${staleNote()}
+ ${comparePanel()}
+ ${report?.preview?entryTable(report):''}
  ${
    report && !busy && report.rows.length
      ? `<div class="card sc"><h2>Answer evidence</h2><table><tr><th>Entry</th><th>Answer</th><th>Suggestion</th><th>Method</th><th>Your review</th></tr>${report.rows
@@ -414,7 +437,7 @@ function specialistView() {
          )
          .join('')}</table></div>`
      : ''
- }${progressPanel()}`;
+ }<details class="card" id="learningPanel"><summary>Model progress &amp; coder learning</summary>${progressPanel()}</details>`;
 }
 function specialistTeach(i, value) {
   const r = specialistReport.rows[i];
@@ -435,6 +458,7 @@ function saveSources() {
   specialistReset();
   save();
   render(true);
+  const el=document.querySelector('[data-source]');if(el)el.closest('details').open=true;
 }
 function saveClaims() {
   for (const el of document.querySelectorAll('[data-claim]'))
@@ -449,9 +473,11 @@ async function removeSpecialist() {
   render();
   toast('Model and vocabulary removed.');
 }
-async function runSpecialist(all, check = false) {
-  if (specialistRun) return;
-  const data = specialistData(S, false);
+async function runSpecialist(all, check = false, ids=null) {
+  if (specialistRun||ctl) return;
+  const selectedIds=ids?new Set(ids):null;
+  const data = specialistData(S, false).filter(r=>!selectedIds||selectedIds.has(r.id));
+  if(!check&&!data.length)return toast("No eligible scores. Check the scale meanings and score ranges.");
   const targets = check ? [] : all ? data : data.filter((r) => r.id === data[0]?.id);
   const training = specialistSources().flatMap((s) => specialistData(s, true));
   const job = (specialistRun = { status: 'Preparing model…' });
@@ -459,11 +485,12 @@ async function runSpecialist(all, check = false) {
     check && specialistReport?.study === S
       ? specialistReport
       : (specialistReport = { study: S, rows: [], status: '' });
+  if(!check)report.preview=!all;
   report.persist = false;
   report.progressMessage = '';
 
   render(true);
-  if (check) $('#progressPanel')?.scrollIntoView();
+  if (check) openLearning();
   function status(msg) {
     job.status = msg;
     const el = $('#specialistStatus');
@@ -523,12 +550,13 @@ async function runSpecialist(all, check = false) {
       return;
     }
     suggestEntries(pool, targets, report);
-    if (all && pool.sources.length) finishCheck(pool, report);
+    if(all)saveSpecialistLabels(report);
+    if (all && !ids && pool.sources.length) finishCheck(pool, report);
     report.status =
       'Finished · ' +
       report.rows.length +
       (report.rows.length === 1 ? ' answer' : ' answers') +
-      ' checked. Suggestions are separate from AI and human labels.';
+      ' checked. '+(all?report.entries.length+' judgments saved. Existing labels are kept for comparison.':'Preview only. No labels saved.');
   } catch (e) {
     if (specialistRun === job) {
       report.status =
@@ -543,7 +571,7 @@ async function runSpecialist(all, check = false) {
       if (report.persist) save();
       if (view === 'specialist') {
         render(true);
-        if (check) $('#progressPanel')?.scrollIntoView();
+        if (check) openLearning();else if(ids)refreshComparison(true);
       }
     }
   }

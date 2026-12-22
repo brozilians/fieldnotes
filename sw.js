@@ -1,6 +1,6 @@
 // Only the static app shell is cached. Study files and model weights never enter this cache.
 const prefix = 'fieldnotes-shell:' + self.registration.scope + ':';
-const cacheName = prefix + 'v7';
+const cacheName = prefix + 'v8';
 const shell = [
   './',
   './index.html',

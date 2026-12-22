@@ -258,10 +258,10 @@ function bestExamples(pool, target) {
   return out;
 }
 function exampleSwitch() {
-  return useBlind()
-    ? ''
-    : `<label class="chk"><input type="checkbox" id="ex">Use my saved categories as examples (${Object.keys(hum()).length} saved)</label>
-  <p class="note">Joint review selects up to three examples per comment using shared words and similar scores. It includes your notes, excludes the current and validation participants, and skips duplicate comments. Online previews show the examples. This guides the current run without retraining the model.</p>`;
+  const n=Object.keys(hum()).length;
+  return useBlind()?'':`<details><summary>Optional · Guide this run with my saved categories (${n})</summary>
+  <label class="chk"><input type="checkbox" id="ex" ${n?'':'disabled'}>Show the model up to three similar entries I already reviewed</label>
+  <p class="note">Save a category on an entry to give the model an example. Fieldnotes picks similar comments and scores from this study, including your notes. It excludes participants in this run and the validation sample. Online AI sends selected examples to Cloudflare after confirmation. This does not train the model.</p></details>`;
 }
 function anchorDialog() {
   modal(`<h2>Set up item-by-item comparison</h2><p>Describe what each end means for the recorded scores. Check reverse-scored items. Save to switch to blind comparison for new runs. Previous labels remain available.</p>
@@ -395,28 +395,91 @@ function combineEvidence(evidence) {
   };
 }
 const methodTitle = () => (useBlind() ? 'Blind scale comparison' : 'Joint codebook review');
-function methodSettings() {
-  return `<div class="card readiness"><label><b>Analysis method</b> <select id="approach"><option value="blind" ${useBlind() ? 'selected' : ''} ${anchored() ? '' : 'disabled'}>Blind scale comparison</option><option value="joint" ${!useBlind() ? 'selected' : ''}>Joint codebook review</option></select></label>
- <p class="note">${useBlind() ? 'The model reads the comment separately for each question without seeing the participant’s scores. Fieldnotes then compares the inferred response with the recorded score. This mode uses fixed rules, independent of custom codebook edits and correction examples.' : 'The model reads scores and comments together using your codebook. Pilot this on human-coded entries before a full run. Small models can misread score direction.'}</p>
- ${!anchored() ? '<div class="warn">Blind comparison needs two endpoint meanings for each question. For comments covering multiple topics, set these up before labelling.</div>' : ''}
- <div class="bar"><button class="btn" onclick="anchorDialog()">Set up item-by-item comparison</button><button class="btn" onclick="view='sentiment';render()">Sentiment &amp; phrases</button><button class="btn" onclick="view='specialist';render()">Multilingual review</button><button class="btn" onclick="view='coders';render()">Coder review</button></div>
- ${exampleSwitch()}
- ${useBlind() ? '<details><summary>How the comparison works</summary><p class="note">' + blindRule + '</p></details>' : ''}</div>`;
+let compareScope='all',entryPerson=null;
+function modelPicker(){
+ const local=view==='specialist';
+ return `<div class="modelChoices modelThree">
+ <button class="modelOption" type="button" data-choice="online" aria-pressed="${!local&&online()}"><b>Online AI</b><span>Llama 3.3 · No download</span></button>
+ <button class="modelOption" type="button" data-choice="${online()?(attached.default?'default':Object.keys(attached)[0]||'default'):choice}" aria-pressed="${!local&&!online()}"><b>Private AI</b><span>Qwen3 · On this device</span></button>
+ <button class="modelOption" type="button" onclick="view='specialist';render();window.scrollTo(0,0)" aria-pressed="${local}"><b>Fieldnotes</b><span>mDeBERTa · Multilingual · 366 MB</span></button></div>`;
+}
+function changeMethod(mode){
+ if(mode==='blind'&&!anchored())return anchorDialog();
+ S.analysis=mode;save();render(true);
+}
+function methodSettings(){
+ return `<div class="card readiness"><h2>How should the model compare answers?</h2>
+ <div class="modelChoices">
+ <button class="modelOption" aria-pressed="${useBlind()}" onclick="changeMethod('blind')"><b>Check each question</b><span>Best for checking whether individual scores match the comment. The model reads the comment before seeing any score.</span></button>
+ <button class="modelOption" aria-pressed="${!useBlind()}" onclick="changeMethod('joint')"><b>Apply my codebook</b><span>Best for a single category per entry using your definitions. The model sees all scores and the comment together.</span></button></div>
+ ${useBlind()?`<p class="note">Blind scale comparison · Fieldnotes compares inferred answers with recorded scores. Your codebook and examples are excluded.</p><details><summary>Scale settings and comparison rules</summary><p class="note">${blindRule}</p><button class="btn" onclick="anchorDialog()">Edit scale meanings</button></details>`:`${!anchored()?'<p class="note">To check each question separately, select that option above and add both scale meanings.</p>':''}${exampleSwitch()}`}</div>`;
+}
+function alternatives(a){
+ return a?.alternatives||[];
+}
+function plainRun(a){
+ const {alternatives, ...one}=a;
+ return one;
+}
+function withComparison(active,newResult){
+ if(!active)return newResult;
+ const others=alternatives(active).filter(x=>modelName(x)!==modelName(newResult)||x.method!==newResult.method);
+ return {...active,alternatives:[plainRun(newResult),...others].slice(0,6)};
+}
+function chooseComparison(id,i){
+ const a=S.res[id],list=alternatives(a).slice();
+ if(!list[i])return;
+ const [next]=list.splice(i,1);
+ S.res[id]={...plainRun(next),alternatives:[plainRun(a),...list]};
+ delete S.sum;save();
+ if($('#ai')){$('#ai').innerHTML=aiBlock(id);bindUs(id);}
+ refreshAfter();
+}
+function comparisonDetail(id,a){
+ if(!alternatives(a).length)return '';
+ return `<h3>Compare model judgments</h3><div class="paired">${[a,...alternatives(a)].map((x,i)=>`<section><b>${esc(modelName(x))}</b><p class="note">${esc(x.method||'Earlier review')} · ${esc(x.confidence||'Unrated')}</p><span class="tag ${x.relation}">${REL[x.relation]}</span>${evidenceTable(x)}${x.why?`<p class="note">${esc(x.why)}</p>`:''}<p>${i?`<button class="btn" onclick="chooseComparison('${id}',${i-1})">Use in Results</button>`:'<b>Used in Results</b>'}</p></section>`).join('')}</div><p class="note">Your own category still takes priority. Switching keeps the previous judgment for comparison.</p>`;
+}
+function compareRows(){
+ if(compareScope==='attention')return uncertain(true).filter(r=>!!txt(r));
+ return S.rows;
+}
+function comparePanel(){
+ const rows=compareRows(),model=view==='specialist'?'Fieldnotes · mDeBERTa':identity(choice);
+ const cell=a=>a?`<b>${esc(modelName(a))}</b><br><span class="tag ${a.relation}">${REL[a.relation]}</span><div class="note">${esc(a.method||'Earlier review')} · ${esc(a.confidence||'Unrated')}</div>`:'<span class="note">Not reviewed</span>';
+ const labelled=rows.filter(r=>S.res[r.id]&&txt(r)&&canJudge(r));
+ const paired=rows.filter(r=>alternatives(S.res[r.id]).length);
+ const extra=Math.max(1,paired.reduce((max,r)=>Math.max(max,alternatives(S.res[r.id]).length),0));
+ const disabled=view==='specialist'?!!specialistRun:!ready()||!!ctl;
+ return `<details class="card compareCard" id="compareCard" ${paired.length||compareScope==='attention'?'open':''}><summary>Compare models side by side · ${paired.length} of ${rows.length}</summary>
+ <p class="note">Choose another model above and run it here. This comparison uses its own scope across the study and keeps your current judgments. For entries without a label, the first available judgment becomes the result. Open any row to see the comment, answers and evidence.</p>
+ <div class="bar"><select id="compareScope" aria-label="Comparison entries" onchange="setComparisonScope(this.value)"><option value="all">All entries</option><option value="attention" ${compareScope==='attention'?'selected':''}>Needs attention</option></select>
+ <button class="btn p" onclick="compareModels()" ${disabled||!rows.some(r=>txt(r)&&canJudge(r))?'disabled':''}>Compare with ${esc(model)}</button></div>
+ <p class="note">${rows.length} entries · ${labelled.length} with a usable first review. Needs attention includes unclear, low-confidence, outdated and disputed labels. Missing comments or scores are skipped.</p>
+ <div class="sc"><table class="comparisonGrid"><thead><tr><th>Entry</th><th>Used in Results</th>${Array.from({length:extra},(_,i)=>'<th>Comparison '+(i+1)+'</th>').join('')}<th>Your category</th></tr></thead><tbody>${rows.map(r=>{
+ const a=S.res[r.id],other=alternatives(a);
+ return `<tr class="row" data-e="${esc(r.id)}"><td><button class="btn quiet">${esc(r.pid)} · ${esc(r.wave)} ${esc(r.date||'')}</button><div class="note">${esc(txt(r).slice(0,90))}</div></td><td>${cell(a)}</td>${Array.from({length:extra},(_,i)=>'<td>'+cell(other[i])+'</td>').join('')}<td>${REL[S.hum?.[r.id]?.relation]||'—'}</td></tr>`;
+ }).join('')}</tbody></table></div></details>`;
+}
+function setComparisonScope(value){compareScope=value;refreshComparison(true)}
+function refreshComparison(open=false){
+ const el=$('#compareCard');if(!el)return;
+ const wasOpen=open||el.open;
+ el.outerHTML=comparePanel();$('#compareCard').open=wasOpen;
+}
+async function compareModels(){
+ const rows=compareRows().filter(r=>txt(r)&&canJudge(r));
+ if(view==='specialist')return runSpecialist(true,false,rows.map(r=>r.id));
+ await review(rows,choice,false,{compare:true});
+ refreshComparison(true);
 }
 const blindRule =
   'The lower and upper thirds of the numeric range represent the two ends. The central third includes both boundaries. Matching bands support a score and opposite ends contradict it. A middle-to-end comparison or ambiguous wording remains uncertain. Support and contradiction across items yield Mixed. Background information alone yields Expansive. With no interpretable evidence the label is Unclear. Confidence is a review flag, not a probability.';
 function evidenceTable(a) {
   return !a.evidence
     ? ''
-    : `<div class="sc"><table><tr><th>Question</th><th>Score</th><th>Comment suggests</th><th>Comparison</th></tr>${a.evidence.map((x) => `<tr><td>${esc(x.question)}</td><td>${esc(x.score)} · ${esc(x.band === 'minimum' ? 'lower third' : x.band === 'maximum' ? 'upper third' : 'middle third')}</td><td>${esc(x.meaning)}</td><td>${esc(x.verdict)}</td></tr>`).join('')}</table></div>`;
+    : `<div class="sc"><table><tr><th>Question</th><th>Score</th><th>${a.tier==='specialist'?'Scored endpoint':'Comment suggests'}</th><th>Comparison</th></tr>${a.evidence.map((x) => `<tr><td>${esc(x.question)}</td><td>${esc(x.score)} · ${esc(x.band === 'minimum' ? 'lower third' : x.band === 'maximum' ? 'upper third' : 'middle third')}</td><td>${esc(x.meaning)}</td><td>${esc(x.verdict)}</td></tr>`).join('')}</table></div>`;
 }
-document.addEventListener('change', (e) => {
-  if (e.target.id === 'approach') {
-    S.analysis = e.target.value;
-    save();
-    render();
-  }
-});
+
 
 const modelLinks = {
   instruct:
@@ -459,16 +522,16 @@ function aiInfo() {
   modal(`<div class="eyebrow">Fieldnotes guide</div><h2>Which AI should I use?</h2>
   <div class="aiGuide"><h3>Online AI · Llama 3.3 70B</h3><p>Start here for a study approved for online processing. No model download, account or key is needed. You review the screened input before each run. Cloudflare Workers AI processes it over the internet. Daily capacity is shared by all users.</p>
   <h3>Private AI · Qwen3</h3><p>Choose this for sensitive studies or offline work. Choose 4B Instruct 2507 or the original 4B (2.50 GB each), or 1.7B (1.11 GB) on lower-memory devices. Instruct 2507 is a multilingual instruction-following model. Fieldnotes uses a compressed 4-bit version with a 4,096-token context. It has no built-in knowledge of your study. Compare models on the same validation sample. After setup, your browser runs the model on the CPU. Study inputs stay on your device. The B refers to billions of model parameters. Size alone cannot establish accuracy.</p>
+  <h3>Fieldnotes · mDeBERTa</h3><p>Choose this local model for multilingual scale comparisons and learning from coder agreement. It checks each scale endpoint and skips middle scores. It does not use your custom codebook.</p>
   <h3>How the comparison works</h3><p>Blind comparison asks the model what each comment suggests, then compares it to the recorded score in your browser. Joint review gives the model the scores, comment and your codebook together.</p>
   <p><b>Convergent</b> means the evidence agrees. <b>Divergent</b> means it conflicts. <b>Mixed</b> means there is evidence of both. <b>Expansive</b> adds context. <b>Unclear</b> means the evidence is insufficient or ambiguous.</p>
   <p>AI can misread meaning, negation and scale direction. Check the original evidence and use Validation to compare labels with independent human coding. Confidence is a review cue, not a probability.</p></div>
   <button class="btn p" onclick="closeM()">Got it</button>`);
 }
 function panelBody() {
-  return `<div class="modelTop"><div><div class="eyebrow">Analysis settings</div><h2>Choose your AI</h2></div>
-  <button type="button" class="btn aiInfo" data-info aria-label="How Online AI and Private AI work"><span aria-hidden="true">i</span> How it works</button></div>
-  <div class="modelChoices"><button class="modelOption" type="button" data-choice="online" aria-pressed="${online()}"><b>Online AI</b><span>Llama 3.3 70B · No download</span></button>
-  <button class="modelOption" type="button" data-choice="${online() ? (attached.default ? 'default' : Object.keys(attached)[0] || 'default') : choice}" aria-pressed="${!online()}"><b>Private AI</b><span>Qwen3 · On this device</span></button></div>
+  return `<div class="modelTop"><div><h2>Choose your AI</h2></div>
+  <button type="button" class="btn aiInfo" data-info aria-label="How the AI models work"><span aria-hidden="true">i</span> How it works</button></div>
+  ${view==='mixed'?modelPicker():`<div class="modelChoices"><button class="modelOption" type="button" data-choice="online" aria-pressed="${online()}"><b>Online AI</b><span>Llama 3.3 · No download</span></button><button class="modelOption" type="button" data-choice="${online()?'default':choice}" aria-pressed="${!online()}"><b>Private AI</b><span>Qwen3 · On this device</span></button></div>`}
   ${online() ? '<p class="aiNotice"><b>Review before sending.</b> Cloudflare Workers AI processes screened study inputs only after you confirm. Screening can miss personal details. Choose Private AI for sensitive data. Online capacity is shared.</p>' : '<div class="privateDetail">' + privatePanel() + '</div>'}`;
 }
 function selectModel(t) {
@@ -624,6 +687,7 @@ function updatePanel() {
   if ($('#modelbox')) $('#modelbox').innerHTML = panelBody();
   updRun();
   updRck();
+  if(view==='mixed')refreshComparison();
   for (const b of document.querySelectorAll('[data-act=vlabel],[data-act=vrep]'))
     b.disabled = !ready() || b.dataset.empty === 'true';
 }
@@ -660,7 +724,10 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || ctl) return;
   if (b.hasAttribute('data-info')) return aiInfo();
-  if (b.dataset.choice) selectModel(b.dataset.choice);
+  if (b.dataset.choice) {
+    if(view==='specialist'){if(specialistRun)return toast('Stop the current review before switching models.');view='mixed';render();}
+    selectModel(b.dataset.choice);
+  }
   if (b.hasAttribute('data-filepick')) {
     const i = document.createElement('input');
     i.type = 'file';
@@ -765,17 +832,17 @@ function updEst() {
       ' unique inputs. Each distinct comment and answer set is reviewed separately.'
     : 'No unlabelled comments with valid scores in this scope.';
 }
-const uncertain = () =>
-  S.rows.filter((r) => {
+const uncertain = (ignoreScope=false) => {
+  const current=reviewSettings();return S.rows.filter((r) => {
     const a = S.res[r.id],
       h = hum()[r.id];
     return (
       canJudge(r) &&
       a &&
-      (stale(a) || a.confidence === 'low' || a.relation === 'unclear' || (h && h.relation !== a.relation)) &&
-      ($('#sc')?.value === 'all' || !$('#sc')?.value || r.pid === $('#sc').value)
+      (settingsIssue(a,current) || a.confidence === 'low' || a.relation === 'unclear' || (h && h.relation !== a.relation)) &&
+      (ignoreScope || $('#sc')?.value === 'all' || !$('#sc')?.value || r.pid === $('#sc').value)
     );
-  });
+  });}
 function updRck() {
   const b = $('#rck');
   if (!b) return;
@@ -895,7 +962,7 @@ async function review(rows, tier, over, opt = {}) {
       }
       for (const r of g) {
         const old = dest[r.id];
-        dest[r.id] = {
+        const nextLabel = {
           ...result,
           tier,
           model: identity(tier),
@@ -905,6 +972,8 @@ async function review(rows, tier, over, opt = {}) {
           examples: examples.get(g[0].id).map((r) => r.id),
           ...(over && old ? { previous: { relation: old.relation, model: modelName(old) } } : {}),
         };
+        dest[r.id]=opt.compare?withComparison(old,nextLabel):over&&old?withComparison(nextLabel,{...old,alternatives:undefined}):nextLabel;
+        if(over&&old?.alternatives)dest[r.id].alternatives.push(...old.alternatives.slice(0,5));
         ok++;
       }
       bar.value = ok / rows.length;
@@ -920,13 +989,13 @@ async function review(rows, tier, over, opt = {}) {
         at: Date.now(),
         code,
         msg: err,
-        kind: opt.kind || (over ? 'recheck' : 'review'),
+        kind: opt.kind || (opt.compare?'comparison':over ? 'recheck' : 'review'),
         scope,
       };
     else delete owner.pause;
     logRun({
       at,
-      kind: opt.kind || (over ? 'recheck' : 'review'),
+      kind: opt.kind || (opt.compare?'comparison':over ? 'recheck' : 'review'),
       tier,
       model: identity(tier),
       ...st,
@@ -947,7 +1016,7 @@ async function review(rows, tier, over, opt = {}) {
       $('#sc').value = scope;
       updEst();
       updRun();
-      updRck();
+      updRck();refreshComparison();
     }
     toast(err || ok + ' entries reviewed with ' + identity(tier) + '.');
   }
@@ -1170,6 +1239,7 @@ try {
 } catch {}
 const pick = (id) => {
   if(typeof specialistReset==="function") specialistReset();
+  entryPerson=null;filt='';wf='all';compareScope='all';
   DB.cur = DB.studies[id] ? id : '';
   S = DB.studies[DB.cur] || NOS;
   resetLearning();
@@ -1817,11 +1887,11 @@ const V = {
       ),
     );
     const cf = tb(
-      ['AI category', 'Low', 'Medium', 'High'],
+      ['AI category', 'Low', 'Medium', 'High','Unrated'],
       KS.map((k) => {
         const L = st.L.filter((r) => S.res[r.id].relation === k),
           n = (x) => L.filter((r) => S.res[r.id].confidence === x).length;
-        return `<tr><td><span class="tag ${k}">${REL[k]}</span></td><td>${n('low')}</td><td>${n('medium')}</td><td>${n('high')}</td></tr>`;
+        return `<tr><td><span class="tag ${k}">${REL[k]}</span></td><td>${n('low')}</td><td>${n('medium')}</td><td>${n('high')}</td><td>${L.filter(r=>!S.res[r.id].confidence).length}</td></tr>`;
       }),
     );
     const H = hum(),
@@ -1902,7 +1972,7 @@ const V = {
       .map((p) => {
         const ix = p.rows.map(idx).filter((v) => v != null),
           lab = p.rows.filter((r) => S.res[r.id]).length;
-        return `<div class="card pc" data-p="${esc(p.id)}"><b>${esc(p.name)}</b><div class="note">${esc(p.id)} · ${p.rows.length} entries · ${p.rows.filter(txt).length} with text</div><div style="font-size:22px;font-weight:700;margin-top:8px">${f1(mean(ix))}<span class="note"> index (0 to 100)</span></div>${lab ? `<div class="note">${lab} AI labels</div>` : ''}</div>`;
+        return `<button type="button" class="card pc personCard" data-p="${esc(p.id)}"><b>${esc(p.name)}</b><div class="note">${esc(p.id)} · ${p.rows.length} entries · ${p.rows.filter(txt).length} with text</div><div style="font-size:22px;font-weight:700;margin-top:8px">${f1(mean(ix))}<span class="note"> index (0 to 100)</span></div>${lab ? `<div class="note">${lab} AI labels</div>` : ''}<span class="personLink">View entries →</span></button>`;
       })
       .join('')}</div>`;
   },
@@ -1912,24 +1982,29 @@ const V = {
     const q = filt.toLowerCase();
     const rows = S.rows.filter(
       (r) =>
-        (wf === 'all' || r.wave === wf) &&
+        (entryPerson===null||String(r.pid)===entryPerson) && (wf === 'all' || r.wave === wf) &&
         (!q || (r.pid + ' ' + r.pname + ' ' + r.text).toLowerCase().includes(q)),
     );
+    const matches=new Set(rows);
     const P = people()
-      .map((p) => ({ ...p, rows: p.rows.filter((r) => rows.includes(r)) }))
+      .map((p) => ({ ...p, rows: p.rows.filter((r) => matches.has(r)) }))
       .filter((p) => p.rows.length);
-    return `<h1>All entries</h1><p class="sub">Grouped by participant. Open an entry to see its answers and text.</p><div class="bar"><input id="fs" placeholder="Search participants or text" value="${esc(filt)}"><select id="wsel"><option value="all">All waves</option>${waves()
+    const headers=S.qs.map(k=>`<th scope="col" class="questionHead">${esc(k.label||k.short||k.id)}<small>${esc(k.min)}–${esc(k.max)}</small></th>`).join('');
+    return `<h1>Entries</h1><p class="sub">Each score is under its question. Select a row to see the full response.</p>
+    <div class="bar">${entryPerson!==null?'<button class="btn" onclick="view=\'participants\';render()">← Participants</button>':''}
+    <select aria-label="Participant" id="entryPerson"><option value="">All participants</option>${people().map(p=>`<option value="${esc(p.id)}" ${String(p.id)===entryPerson?'selected':''}>${esc(p.name)}${p.name!==p.id?' · '+esc(p.id):''}</option>`).join('')}</select>
+    <input id="fs" placeholder="Search names or comments" value="${esc(filt)}"><select id="wsel" aria-label="Wave"><option value="all">All waves</option>${waves()
       .map((w) => `<option${w === wf ? ' selected' : ''}>${esc(w)}</option>`)
       .join('')}</select></div>${
       P.length
         ? P.map(
-            (p) =>
-              `<details class="pg"${q ? ' open' : ''}><summary><span>${esc(p.name)}</span><small>${p.rows.length} entries</small></summary><div class="sc"><table><tr><th>Wave</th><th>Answers</th><th>Text</th><th>AI label</th></tr>${p.rows
+            (p,i) =>
+              `<details class="pg"${q||entryPerson!==null||i===0 ? ' open' : ''}><summary><span>${esc(p.name)}</span><small>${p.rows.length} entries</small></summary><div class="sc"><table class="entryGrid"><thead><tr><th>Entry</th>${headers}<th>Comment</th><th>AI label</th></tr></thead><tbody>${p.rows
                 .map((r) => {
                   const a = S.res[r.id];
-                  return `<tr class="row" data-e="${r.id}"><td>${esc(r.wave)}</td><td>${S.qs.map((k) => r.ans[k.id] ?? '-').join(' / ')}</td><td>${esc(txt(r).slice(0, 110))}</td><td>${a ? `<span class="tag ${a.relation}">${REL[a.relation]}</span>` : ''}</td></tr>`;
+                  return `<tr class="row" data-e="${esc(r.id)}"><td><button class="btn quiet">${esc(r.wave||'Open')}</button><small>${esc(r.date||'')}</small></td>${S.qs.map(k=>`<td class="entryScore">${r.ans[k.id]??'—'}</td>`).join('')}<td class="entryComment">${esc(txt(r).slice(0,140))}${txt(r).length>140?'…':''}</td><td>${a?`<span class="tag ${a.relation}">${REL[a.relation]}</span>`:'—'}</td></tr>`;
                 })
-                .join('')}</table></div></details>`,
+                .join('')}</tbody></table></div></details>`,
           ).join('')
         : '<div class="card empty">No entries match.</div>'
     }`;
@@ -1939,13 +2014,13 @@ const V = {
     if (E) return E;
     const done = Object.keys(S.res).length,
       tot = S.rows.filter(txt).length;
-    return `<h1>Mixed methods</h1><p class="sub">Compare comments with recorded scores. Check the scale meanings, select a method and review the evidence for each label.</p>${checks()}${methodSettings()}${panel()}
+    return `<h1>Mixed methods</h1><p class="sub">Compare questionnaire scores with participant comments.</p>${panel()}${methodSettings()}${checks()}
 <div class="card"><div class="bar"><label>Scope <select id="sc"><option value="all">Whole study</option>${people()
       .map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`)
       .join('')}</select></label></div>
 
-<div id="pzw">${banners()}</div><div class="bar"><button class="btn p" id="run" disabled>Check comments against scores</button><button class="btn" id="stop" hidden>Stop</button><button class="btn" id="rck" disabled>Re-check uncertain entries</button><button class="btn" id="rst"${done ? '' : ' disabled'}>Clear AI labels</button></div><div class="note" id="est" style="margin-bottom:8px"></div><div id="prog" role="status" hidden><progress id="pb" max="1" value="0"></progress><div class="note" id="pt"></div></div><div class="note">${done} of ${tot} text entries labelled. Only unlabelled entries run again. Recheck revisits uncertain, disputed and outdated labels in this scope, even with the same model. Researcher decisions are preserved.</div></div>
-${scrCard()}<div id="out">${results()}</div><div id="sumw">${summaryCard()}</div><p class="note" style="margin-top:14px">Categories are suggestions for researcher review. Check each one against the original answers and text. Confidence is qualitative. In blind mode it flags ambiguous evidence. In joint mode the model estimates it. Neither is calibrated.</p>`;
+<div id="pzw">${banners()}</div><div class="bar"><button class="btn p" id="run" disabled>Check comments against scores</button><button class="btn" id="stop" hidden>Stop</button><button class="btn" id="rck" disabled>Re-check uncertain entries</button><button class="btn" id="rst"${done ? '' : ' disabled'}>Clear AI labels</button></div><div class="note" id="est" style="margin-bottom:8px"></div><div id="prog" role="status" hidden><progress id="pb" max="1" value="0"></progress><div class="note" id="pt"></div></div><div class="note">${done} of ${tot} text entries labelled. Only unlabelled entries run again. Recheck makes the new judgment active. Use Compare models below to keep current results. Your categories are preserved.</div></div>
+${comparePanel()}${scrCard()}<div id="out">${results()}</div><div id="sumw">${summaryCard()}</div><p class="note" style="margin-top:14px">Categories are suggestions for researcher review. Check each one against the original answers and text. Confidence is qualitative. In blind mode it flags ambiguous evidence. In joint mode the model estimates it. Neither is calibrated.</p>`;
   },
 };
 let rf = 'all';
@@ -2004,15 +2079,16 @@ function results() {
     V2.map((r) => {
       const a = S.res[r.id],
         m = H[r.id];
-      return `<tr class="row" data-e="${r.id}"><td>${esc(r.pname)}</td><td>${esc(r.wave)}</td><td><span class="tag ${a.relation}">${REL[a.relation]}</span></td><td>${a.confidence}<br><small>${esc(modelName(a))}</small></td><td>${m && m.relation ? `<span class="tag ${m.relation}">${REL[m.relation]}</span>${df(r) ? ' ≠' : ''}` : ''}</td></tr>`;
+      return `<tr class="row" data-e="${r.id}"><td>${esc(r.pname)}</td><td>${esc(r.wave)}</td><td><span class="tag ${a.relation}">${REL[a.relation]}</span></td><td>${a.confidence||'Unrated'}<br><small>${esc(modelName(a))}</small></td><td>${m && m.relation ? `<span class="tag ${m.relation}">${REL[m.relation]}</span>${df(r) ? ' ≠' : ''}` : ''}</td></tr>`;
     }).join('') || '<tr><td colspan="5" class="note">No entries match this filter.</td></tr>'
   }</table></div></div>`;
 }
 function aiBlock(id) {
   const a = S.res[id];
   if (!a) return '<p>Not reviewed yet.</p>';
+  if(alternatives(a).length)return comparisonDetail(id,a);
   const s = a.second && a.second.relation !== a.relation ? a.second : null;
-  return `<p><span class="tag ${a.relation}">${REL[a.relation]}</span> ${a.confidence} confidence · ${esc(modelName(a))}<br><small>${esc(a.method || 'Legacy label')}</small></p>${a.previous ? `<p class="note">Before recheck · ${esc(a.previous.model)} · ${esc(a.previous.relation)}</p>` : ''}${a.explainer ? `<p class="note">Explanation by ${esc(a.explainer)}</p>` : ''}${evidenceTable(a)}${a.why && (!a.evidence || a.explainer) ? `<p class="note" style="color:var(--ink)">${esc(a.why)}</p>` : ''}${a.quote ? `<blockquote style="margin:6px 0;padding-left:10px;border-left:2px solid var(--g)">“${esc(a.quote)}”</blockquote>` : ''}${s ? `<div class="warn">A second look suggests <span class="tag ${s.relation}">${REL[s.relation]}</span> (${s.confidence}). <button class="btn" id="us">Use this label</button></div>` : a.second ? '<p class="note">A second look agreed with this label.</p>' : ''}`;
+  return `<p><span class="tag ${a.relation}">${REL[a.relation]}</span> ${a.confidence?a.confidence+' confidence':'Confidence not rated'} · ${esc(modelName(a))}<br><small>${esc(a.method || 'Legacy label')}</small></p>${a.previous ? `<p class="note">Before recheck · ${esc(a.previous.model)} · ${esc(a.previous.relation)}</p>` : ''}${a.explainer ? `<p class="note">Explanation by ${esc(a.explainer)}</p>` : ''}${evidenceTable(a)}${a.why && (!a.evidence || a.explainer) ? `<p class="note" style="color:var(--ink)">${esc(a.why)}</p>` : ''}${a.quote ? `<blockquote style="margin:6px 0;padding-left:10px;border-left:2px solid var(--g)">“${esc(a.quote)}”</blockquote>` : ''}${s ? `<div class="warn">A second look suggests <span class="tag ${s.relation}">${REL[s.relation]}</span> (${s.confidence}). <button class="btn" id="us">Use this label</button></div>` : a.second ? '<p class="note">A second look agreed with this label.</p>' : ''}`;
 }
 function openEntry(id) {
   const r = S.rows.find((x) => x.id === id);
@@ -2020,7 +2096,7 @@ function openEntry(id) {
   const a = S.res[id],
     m = hum()[id] || {};
   modal(
-    `<h2>${esc(r.pname)}</h2><p class="note">${esc(r.pid)} · ${esc(r.wave)}${r.date ? ' · ' + esc(r.date) : ''}</p>${responsePanel(r,!!txt(r))}<div id="localEvidenceBox">${localOverview(r)}</div><h3 class="note">AI REVIEW</h3><div id="ai">${aiBlock(id)}</div>${a && txt(r) ? '<button class="btn" id="exb">Explain this label</button>' : ''}<h3 class="note" style="margin-top:14px">YOUR CATEGORY</h3><div class="fm"><select id="hs"><option value="">Not set</option>${Object.keys(
+    `<h2>${esc(r.pname)}</h2><p class="note">${esc(r.pid)} · ${esc(r.wave)}${r.date ? ' · ' + esc(r.date) : ''}</p>${responsePanel(r,!!txt(r))}<div id="localEvidenceBox">${localOverview(r)}</div><h3 class="note">AI REVIEW</h3><div id="ai">${aiBlock(id)}</div>${a && a.tier!=='specialist' && txt(r) ? '<button class="btn" id="exb">Explain this label</button>' : ''}<h3 class="note" style="margin-top:14px">YOUR CATEGORY</h3><div class="fm"><select id="hs"><option value="">Not set</option>${Object.keys(
       REL,
     )
       .map((k) => `<option value="${k}"${m.relation === k ? ' selected' : ''}>${REL[k]}</option>`)
@@ -2059,11 +2135,12 @@ function bindUs(id) {
 }
 function refreshAfter() {
   if (view === 'mixed') {
+    if($('#pzw'))$('#pzw').innerHTML=banners();
     const o = $('#out');
     if (o) o.innerHTML = results();
     const sw = $('#sumw');
     if (sw) sw.innerHTML = summaryCard();
-    updRck();
+    updRck();refreshComparison();
   } else {
     if(view==='specialist'&&specialistReport)specialistReport.status='Review saved. Run again to apply changes to future suggestions.';
     render(true);
@@ -2088,6 +2165,7 @@ async function dlCsv() {
       'your_note',
       'codebook_version',
       'prompt_hash',
+      'other_model_judgments',
     ];
   const rows = S.rows
     .filter((r) => S.res[r.id])
@@ -2110,6 +2188,7 @@ async function dlCsv() {
         m.note || '',
         a.cv || 1,
         a.pv || '',
+        JSON.stringify(alternatives(a).map(x=>({model:modelName(x),method:x.method,category:x.relation,confidence:x.confidence,evidence:x.evidence}))),
       ];
     });
   await saveFile('fieldnotes-ai-labels.csv', '\uFEFF' + csv(hd, rows));
@@ -2315,7 +2394,7 @@ function render(keep, soft) {
     : 'Studies are stored here. Online AI asks before sending inputs to Cloudflare.';
   if (soft) return;
   m.innerHTML = V[view]();
-  document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('on', b.dataset.v === view));
+  document.querySelectorAll('.nav').forEach((b) => b.classList.toggle('on', b.dataset.v === (view==='specialist'?'mixed':view)));
   if (view === 'setup' && DB.cur) {
     $('#sn').oninput = (e) => {
       S.name = e.target.value;
@@ -2370,6 +2449,7 @@ function render(keep, soft) {
     );
   }
   if (view === 'entries' && S.rows.length) {
+    $('#entryPerson').onchange=e=>{entryPerson=e.target.value||null;filt='';wf='all';render()};
     $('#fs').oninput = (e) => {
       filt = e.target.value;
       const p = e.target.selectionStart;
@@ -2395,10 +2475,10 @@ function render(keep, soft) {
       updRck();
     };
     updEst();
-    updRun();
+    updRun();refreshComparison();
     $('#stop').onclick = () => ctl && ctl.abort();
     $('#rst').onclick = async () => {
-      if (await ask('Remove all AI labels from this study?', 'Clear labels')) {
+      if (await ask('Remove all AI labels and comparison judgments from this study?', 'Clear labels')) {
         S.res = {};
         delete S.sum;
         delete S.pause;
@@ -2414,6 +2494,8 @@ function render(keep, soft) {
 document.addEventListener('click', (e) => {
   const n = e.target.closest('.nav');
   if (n) {
+    if(n.dataset.v==='entries'){entryPerson=null;filt='';wf='all';}
+    if(n.dataset.v==='mixed'&&view==='specialist') {window.scrollTo(0,0);return;}
     view = n.dataset.v;
     render();
     window.scrollTo(0, 0);
@@ -2433,10 +2515,10 @@ document.addEventListener('click', (e) => {
   }
   const p = e.target.closest('[data-p]');
   if (p) {
-    filt = p.dataset.p;
+    entryPerson = p.dataset.p;filt='';
     wf = 'all';
     view = 'entries';
-    render();
+    render();window.scrollTo(0,0);
     return;
   }
   const r = e.target.closest('[data-e]');
@@ -2547,6 +2629,7 @@ function CBK() {
 const stamp = () => ({
   pv: phash((useBlind() ? blindSystem() + blindRule : sysText()) + '\n' + header()),
   cv: CBK().v,
+  studyHash:phash(header()),instructionHash:phash(useBlind()?blindSystem()+blindRule:sysText()),
   method: methodTitle(),
 });
 function logRun(x) {
@@ -2581,18 +2664,48 @@ function cbCommit() {
   if (c.hist.length > 30) c.hist.splice(1, c.hist.length - 30);
   return true;
 }
-const stale = (x) => x && x.pv !== stamp().pv;
-const staleN = () => {
-  const p = stamp().pv;
-  return S.rows.filter((r) => S.res[r.id] && S.res[r.id].pv !== p).length;
+function specialistStamp(){return phash(JSON.stringify(fields().map(q=>[q.id,q.label,q.min,q.max,q.low,q.high,q.lowClaim,q.highClaim])))}
+function reviewSettings(){
+ const head=header(),blind=blindSystem()+blindRule,joint=sysText();
+ return {blind:phash(blind+'\n'+head),joint:phash(joint+'\n'+head),specialist:specialistStamp(),head:phash(head),instructions:{blind:phash(blind),joint:phash(joint)}};
+}
+function settingsIssue(a,current){
+ if(!a)return '';
+ if(!a.pv)return 'Earlier label without saved settings';
+ const key=a.tier==='specialist'?'specialist':a.method==='Blind scale comparison'?'blind':a.method==='Joint codebook review'?'joint':'legacy';
+ if(key==='legacy')return [current.joint,current.blind].includes(a.pv)?'':'Earlier label with unknown method';
+ if(a.pv===current[key])return '';
+ if(key==='specialist')return 'Scale or question settings changed';
+ if(a.studyHash&&a.studyHash!==current.head)return 'Study wording, questions or scales changed';
+ if(key==='joint'&&a.cv&&a.cv!==CBK().v)return 'Codebook version changed';
+ if(a.instructionHash&&a.instructionHash!==current.instructions[key])return 'Review instructions changed';
+ return 'Earlier instructions or study settings differ';
+}
+function changedRows(){
+ const current=reviewSettings();
+ return S.rows.filter(r=>settingsIssue(S.res[r.id],current));
+}
+const stale = a=>!!a&&!!settingsIssue(a,reviewSettings());
+const staleN=()=>changedRows().length;
+const staleNote=()=>{
+ if(!DB.cur)return '';
+ const current=reviewSettings(),rows=S.rows.filter(r=>settingsIssue(S.res[r.id],current));
+ const methods=new Set(S.rows.map(r=>S.res[r.id]?.method).filter(Boolean));
+ const mixed=methods.size>1?'<p class="note">Results include more than one analysis method. Each label is checked against its own method.</p>':'';
+ if(!rows.length)return mixed;
+ return mixed+`<details class="warn"><summary>${rows.length} saved ${rows.length===1?'label needs':'labels need'} a settings check</summary>
+ <p>The settings recorded with these labels differ from today’s settings or are missing. This does not mean the answers are wrong. Changing model alone does not trigger this notice.</p>
+ <p>Check the scale meanings and method before rerunning. The current model and method will be used. Previous judgments stay available for comparison.</p>
+ ${view==='mixed'||view==='specialist'?'<button class="btn" onclick="rerunChanged()">Review only these entries</button>':'<button class="btn" onclick="view=\'mixed\';render()">Open Mixed methods</button>'}
+ <div class="sc"><table><tr><th>Entry</th><th>Saved model</th><th>Method</th><th>Reason</th></tr>${rows.map(r=>{const a=S.res[r.id];return `<tr class="row" data-e="${esc(r.id)}"><td>${esc(r.pid)} · ${esc(r.wave)} ${esc(r.date||'')}</td><td>${esc(modelName(a))}</td><td>${esc(a.method||'Unknown')}</td><td>${esc(settingsIssue(a,current))}</td></tr>`}).join('')}</table></div></details>`;
 };
-const staleNote = () => {
-  if (!DB.cur) return '';
-  const n = staleN();
-  return n
-    ? `<div class="warn">${n} labels use different instructions or question definitions. Use Recheck in Mixed methods to update them before combining runs.</div>`
-    : '';
-};
+async function rerunChanged(){
+ const rows=changedRows().filter(r=>txt(r)&&canJudge(r));
+ if(!rows.length)return toast('No affected entries have both a comment and a usable score.');
+ if(view==='specialist')return runSpecialist(true,false,rows.map(r=>r.id));
+ if(!ready())return toast('Select a model file first.');
+ if(await ask('Review '+rows.length+' entries across this study with '+identity(choice)+' using '+methodTitle()+'? New labels become active. Previous judgments remain available in Compare models.','Review entries'))await review(rows,choice,true);
+}
 const banners = () => pauseBanner() + staleNote();
 
 /* ---- identifier screening ---- */
@@ -2768,9 +2881,15 @@ function coderStep(w,index,showTone=false){
  const i=index??Math.max(0,ids.findIndex(id=>!answers[id]));
  const id=ids[i],r=S.rows.find(x=>x.id===id);if(!r)return;
  const done=ids.filter(k=>answers[k]).length;
+ const sample=new Map(ids.map((k,j)=>[k,j]));
+ const participants=people().map(p=>({...p,rows:p.rows.filter(x=>sample.has(x.id))})).filter(p=>p.rows.length);
+ const current=participants.find(p=>p.id===r.pid);
+ const jump=p=>p.rows.map(x=>`<option value="${sample.get(x.id)}" ${x.id===id?'selected':''}>${esc([x.wave,x.date,vid(x.id)].filter(Boolean).join(' · '))} · ${answers[x.id]?'Reviewed':'Pending'}</option>`).join('');
+
  modal(`<div class="bar"><b>Coder ${w} · ${vid(id)}</b><span>${done} of ${ids.length} reviewed</span><button class="btn" onclick="closeM();render()">Save &amp; exit</button></div>
  <progress style="width:100%" value="${done}" max="${ids.length}"></progress>
- <label class="chk"><input type="checkbox" id="showTone" ${showTone?'checked':''}>Show sentiment beside the comment</label>
+ <div class="bar jumpCoder"><label>Participant<select id="coderPerson">${participants.map((p,j)=>`<option value="${j}" ${p.id===r.pid?'selected':''}>${esc(p.id)}${p.name!==p.id?' · '+esc(p.name):''} · ${p.rows.filter(x=>answers[x.id]).length}/${p.rows.length}</option>`).join('')}</select></label><label>Entry<select id="coderEntry">${jump(current)}</select></label></div>
+ <label class="chk"><input type="checkbox" id="showTone"  ${showTone?'checked':''}>Show sentiment beside the comment</label>
  <small>Leave off for an unaided review. Use is recorded in the validation report.</small>
  <div id="coderResponse">${responsePanel(r,showTone)}</div>
  <details><summary>Read the study instructions</summary><p style="white-space:pre-wrap">${esc(cbMd())}</p></details>
@@ -2778,6 +2897,8 @@ function coderStep(w,index,showTone=false){
  ${CATN.map(k=>`<label class="coderChoice"><input type="radio" name="coderChoice" value="${k}" ${answers[id]===k?'checked':''}><span><b>${esc(REL[k])}</b><br><small>${esc(book.cats[k].def)}</small></span></label>`).join('')}
  <p class="note" id="coderSaved" role="status">${memOnly?'Session only. Export the study before closing this tab.':'Each choice saves in this browser.'}</p>
  <div class="bar"><button class="btn" id="coderPrev" ${!i?'disabled':''}>Back</button><button class="btn" id="coderSkip">Skip for now</button><button class="btn p" id="coderNext" ${!answers[id]?'disabled':''}>${done===ids.length?'Finish':'Next response'}</button></div>`);
+ $('#coderPerson').onchange=e=>{const p=participants[+e.target.value];coderStep(w,sample.get((p.rows.find(x=>!answers[x.id])||p.rows[0]).id),showTone)};
+ $('#coderEntry').onchange=e=>coderStep(w,+e.target.value,showTone);
  function logTone(){
  v.toneViews||={A:{},B:{}};v.toneViews[w][id]=true;save();
  }
@@ -3261,6 +3382,7 @@ function validateStudy(s) {
   for (const a of [...Object.values(s.res || {}), ...Object.values(s.hum || {})]) {
     check(CATN.includes(a.relation));
     if (a.confidence) check(['low', 'medium', 'high'].includes(a.confidence));
+    if(a.alternatives)check(Array.isArray(a.alternatives)&&a.alternatives.length<=6&&a.alternatives.every(x=>CATN.includes(x.relation)&&(!x.confidence||['low','medium','high'].includes(x.confidence))&&(!x.evidence||Array.isArray(x.evidence))));
     if (a.second)
       check(CATN.includes(a.second.relation) && ['low', 'medium', 'high'].includes(a.second.confidence));
   }
