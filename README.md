@@ -144,7 +144,7 @@ A future multilingual classifier should be tested on whole unseen studies and la
 
 ## Coder review
 
-Open Coder review before or after Mixed methods. Choose all eligible responses or a random sample. Both coders use the same set. The first screen starts Coder A. Exit to select either role or exchange separate blank sheets and the codebook securely. The interface hides model labels and the other coder’s decisions during entry. Roles share a browser profile and are not separate accounts. Showing optional English sentiment records exposure per role and response in the validation report. Reviewing all entries reserves every participant in that sample from automatic model training.
+Open Coder review before or after Mixed methods. Choose Coder A or B and open any entry directly, or draw a random sample before choosing entries. Both coders use the same set. Exchange separate blank sheets and the codebook securely. The interface hides model labels and the other coder’s decisions during entry. Roles share a browser profile and are not separate accounts. Showing optional English sentiment records exposure per role and response in the validation report. Reviewing all entries reserves every participant in that sample from automatic model training.
 
 ## Experimental multilingual review
 
@@ -173,4 +173,4 @@ Choose a model and expand **Compare models side by side**. All entries is the de
 
 Each saved label is checked against the method used to create it. Switching models or methods does not invalidate previous labels. Expand a settings notice to inspect affected entries. Some legacy records cannot identify the precise change. Review only these entries runs the selected model on the affected entries with usable evidence. Fieldnotes keeps existing judgments active until you select a comparison.
 
-Under Coder review, use Participant and Entry to jump within the shared sample. Reviewed and pending indicators reflect only the active coder.
+Coder review lists all entries. Filter by participant or search by date, wave or comment. Add & review extends the shared set without changing existing item numbers or decisions. The report flags manual additions. Entries without a usable score or comment are view-only. Reviewed and pending indicators reflect only the active coder.

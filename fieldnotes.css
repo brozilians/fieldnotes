@@ -1185,3 +1185,17 @@ dialog:has(.responsePanel){width:min(850px,95vw);max-width:95vw}
 .paired section:first-child{background:var(--gp)}
 .paired table td,.paired table th{font-size:12px;padding:6px;white-space:normal}
 @media(max-width:720px){.paired,.modelThree{grid-template-columns:1fr}.jumpCoder label{min-width:100%}}
+#coderBrowser .roleTabs{display:flex;gap:6px}
+.roleTabs .btn[aria-pressed=true]{background:var(--g);border-color:var(--g);color:var(--card)}
+.coderFilters{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:12px;margin:16px 0}
+.coderFilters label{font-size:13px;font-weight:600;min-width:0}
+.coderFilters select,.coderFilters input{display:block;width:100%;margin-top:5px}
+#coderRows{max-height:54vh;overflow:auto;overscroll-behavior:contain}
+.coderTally{padding:10px 0}
+.coderListRow{display:grid;width:100%;align-items:center;text-align:left;gap:14px;grid-template-columns:minmax(110px,1fr) minmax(140px,2.1fr) 110px 118px;background:var(--card);color:var(--ink);border:0;border-top:1px solid var(--line);font:inherit;font-size:14px;cursor:pointer;padding:14px 8px;overflow-wrap:anywhere}
+.coderListRow:hover,.coderListRow:focus-visible{background:var(--gp)}
+.coderListRow small{display:block;font-size:12px;margin-top:5px}
+.coderSnippet{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.55}
+.coderAction{color:var(--g);text-align:right;font-size:13px;font-weight:650}
+.coderStatus{font-size:12px}
+@media(max-width:850px){.coderFilters{grid-template-columns:1fr 1fr}.coderFilters label:last-child{grid-column:1/-1}.coderListRow{grid-template-columns:1fr 1fr}.coderSnippet{grid-column:1/-1;grid-row:2}.coderAction{grid-column:2;grid-row:1}}

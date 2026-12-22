@@ -191,6 +191,18 @@ assert.equal(staleN(),0);q.high='Delighted';assert.equal(staleN(),2);q.high='Ver
  assert.ok(aiBlock('case0').includes('Use in Results'));assert.ok(comparePanel().includes('1 of 150'));
  assert.ok(V.entries().includes('questionHead'));assert.ok(V.participants().includes('View entries'));
  assert.ok(!methodSettings().includes('Sentiment'));assert.ok(modelPicker().includes('mDeBERTa'));
+ const c=VK();c.ids=[];c.A={};c.B={};const browser=coderBrowserState();
+ assert.ok(coderHome().includes('150 of 150 entries'));assert.ok(!coderRowList().includes('convergent'));
+ browser.person='p149';assert.ok(coderRowList().includes('1 of 150 entries'));assert.ok(coderRowList().includes('openCoderRow(149)'));
+ browser.person='';extendCoderSet([S.rows[149]]);assert.deepEqual(c.ids,['case149']);
+ c.A.case149='convergent';browser.filter='done';assert.ok(coderRowList().includes('1 of 150 entries'));
+ browser.role='B';assert.ok(coderRowList().includes('0 of 150 entries'));
+ extendCoderSet(S.rows);assert.equal(c.ids.length,150);assert.equal(c.ids[0],'case149');assert.equal(c.A.case149,'convergent');
+ assert.ok(sampleDescription(c).includes('150 manually included'));
+ c.n=5;drawSample();const original=c.ids.slice();c.B[original[0]]='mixed';
+ extendCoderSet([S.rows.find(r=>!original.includes(r.id))]);assert.deepEqual(c.ids.slice(0,5),original);assert.equal(c.B[original[0]],'mixed');
+ assert.ok(sampleDescription(c).includes('5 initially sampled'));assert.ok(sampleDescription(c).includes('1 manually included'));
+ console.log('PASS: full coder list, role privacy, participant filter and sample expansion');
  S=oldStudy;choice=oldChoice;view=oldView;
  console.log('PASS: 150-entry mixed-method study, 128 prior-method labels, real instruction edits, side-by-side preservation');
 }

@@ -2853,30 +2853,106 @@ function responsePanel(r,show=false){
  ${t?`<section class="toneAside"><div class="eyebrow">Comment tone</div><h3>${esc(t.tone)}</h3><p class="note">${words.length?'Words detected · '+esc(words.join(', ')):'No reliable English tone cues.'}</p><small>English word check only. Tone alone cannot establish agreement.</small></section>`:''}</div>
  <h3>Questions and answers</h3>${answerSummary(r)}`;
 }
+let coderBrowse={study:null};
+function coderBrowserState(){
+ if(coderBrowse.study!==S)coderBrowse={study:S,role:'A',person:'',filter:'all',search:''};
+ return coderBrowse;
+}
+function coderBrowseChange(key,value){
+ const state=coderBrowserState();
+ state[key]=value;
+ const root=$('#coderBrowser');
+ if(!root)return;
+ if(key==='search')$('#coderRows').innerHTML=coderRowList();
+ else root.outerHTML=coderBrowser();
+}
+function coderRowList(){
+ const v=VK(),b=coderBrowserState(),answers=v[b.role],selected=new Set(v.ids);
+ const needle=b.search.trim().toLocaleLowerCase();
+ const found=[];
+ S.rows.forEach((r,i)=>{
+ if(b.person!==''&&String(r.pid)!==b.person)return;
+ const eligible=!!txt(r)&&canJudge(r);
+ if(b.filter==='set'&&!selected.has(r.id))return;
+ if(b.filter==='pending'&&(!eligible||answers[r.id]))return;
+ if(b.filter==='done'&&!answers[r.id])return;
+ if(needle&&![r.pid,r.pname,r.wave,r.date,txt(r)].join(' ').toLocaleLowerCase().includes(needle))return;
+ const included=selected.has(r.id),done=!!answers[r.id];
+ const who=r.pname&&r.pname!==r.pid?esc(r.pname)+' · '+esc(r.pid):esc(r.pid);
+ const label=[r.wave,r.date].filter(Boolean).join(' · ')||'Entry '+(i+1);
+ found.push(`<button type="button" class="coderListRow" onclick="openCoderRow(${i})">
+ <span><b>${who}</b><small>${esc(label)}</small></span>
+ <span class="coderSnippet">${esc(txt(r)||'No comment recorded')}</span>
+ <span class="coderStatus">${!eligible?'View only':done?'Reviewed':included?'Pending':v.ids.length?'Outside sample':'Ready'}</span>
+ <span class="coderAction">${!eligible?'View':done?'Revisit':!included&&v.ids.length?'Add &amp; review':'Review'} →</span></button>`);
+ });
+ return `<div class="note coderTally">${found.length} of ${S.rows.length} entries</div>`+(found.length?found.join(''):'<p>No entries match these filters. <button class="btn" onclick="resetCoderFilters()">Show all entries</button></p>');
+}
+function resetCoderFilters(){
+ Object.assign(coderBrowserState(),{filter:'all',person:'',search:''});
+ $('#coderBrowser').outerHTML=coderBrowser();
+}
+function coderBrowser(){
+ const b=coderBrowserState(),v=VK(),done=v.ids.filter(id=>v[b.role][id]).length;
+ const options=(pairs,key)=>pairs.map(([value,name])=>`<option value="${esc(value)}" ${String(value)===b[key]?'selected':''}>${esc(name)}</option>`).join('');
+ return `<section class="card" id="coderBrowser"><div class="modelTop"><h2>Choose a participant and entry</h2>
+ <div class="roleTabs">${['A','B'].map(w=>`<button class="btn" aria-pressed="${b.role===w}" onclick="coderBrowseChange('role','${w}')">Coder ${w}</button>`).join('')}</div></div>
+ <div class="coderFilters"><label>Participant<select id="browseParticipant" onchange="coderBrowseChange('person',this.value)">${options([['','All participants'],...people().map(p=>[p.id,p.name===p.id?p.id:p.name+' · '+p.id])],'person')}</select></label>
+ <label>Show<select id="browseStatus" onchange="coderBrowseChange('filter',this.value)">${options([['all','All entries'],['set','In review set'],['pending','Not reviewed'],['done','Reviewed']],'filter')}</select></label>
+ <label>Find an entry<input type="search" value="${esc(b.search)}" placeholder="Name, date, wave or comment" oninput="coderBrowseChange('search',this.value)"></label></div>
+ ${v.ids.length?`<div class="bar"><span class="note">Coder ${b.role} · ${done} of ${v.ids.length} in the shared set reviewed</span>${done<v.ids.length?`<button class="btn" onclick="coderStep('${b.role}')">Next pending in set</button>`:''}</div>`:''}
+ <div id="coderRows">${coderRowList()}</div></section>`;
+}
+function extendCoderSet(rows){
+ const v=VK(),existing=new Set(v.ids),added=rows.filter(r=>txt(r)&&canJudge(r)&&!existing.has(r.id));
+ if(!added.length)return;
+ if(!v.ids.length){v.at=Date.now();v.drawn={n:0,pool:S.rows.filter(r=>txt(r)&&canJudge(r)).length,manual:0};}
+ v.ids.push(...added.map(r=>r.id));
+ v.drawn||={n:existing.size,pool:S.rows.length};
+ v.drawn.manual=(v.drawn.manual||0)+added.length;
+ v.n=v.ids.length;
+ delete v.pause;save();
+}
+async function openCoderRow(index){
+ const v=VK(),b=coderBrowserState(),r=S.rows[index];
+ if(!r)return;
+ if(!txt(r)||!canJudge(r)){
+ modal(`<h2>${esc(r.pid)} · ${esc(r.wave)}</h2><p class="note">Review requires a comment and at least one valid score.</p>${responsePanel(r,false)}<button class="btn" onclick="closeM()">Close</button>`);return;
+ }
+ if(!v.ids.includes(r.id)){
+ if(v.ids.length&&!v.drawn?.manual&&!(await ask('This entry is outside the sample. Add it for both coders? Existing decisions and item numbers stay the same. The report will identify manual additions.','Add and review')))return;
+ extendCoderSet([r]);render(true);
+ }
+ coderStep(b.role,v.ids.indexOf(r.id));
+}
+async function addAllCoderRows(){
+ const v=VK();
+ if(v.ids.length&&!(await ask('Include all remaining eligible entries for both coders? Existing decisions and item numbers stay the same. The report will record the expanded set.','Include all')))return;
+ extendCoderSet(S.rows);resetCoderFilters();render(true);
+}
 function coderHome(){
  const err=chk();if(err)return err;
  const v=VK(),n=S.rows.filter(r=>txt(r)&&canJudge(r)).length;
- const count=w=>v.ids.filter(id=>v[w][id]).length;
- return `<div class="eyebrow">Independent human review</div><h1>Coder review</h1>
- <p class="sub">Compare each comment with its scores. You can start before running Mixed methods. The review screen hides AI suggestions and the other coder’s answers.</p>
- ${!v.ids.length?`<div class="card"><h2>Which responses should we review?</h2><p>${n} of ${S.rows.length} responses have a comment and at least one usable answer.</p>
- ${n?`<div class="bar"><button class="btn p" onclick="startCoding(true)">Review all ${n} responses</button></div>
- ${n>1?`<p>For a smaller review, choose how many responses to draw at random. Fieldnotes balances the sample across waves where possible.</p><div class="bar"><label>Responses <input id="coderN" type="number" min="1" max="${n}" value="${Math.min(n-1,Math.ceil(n*.2))}" style="width:90px"></label><button class="btn" onclick="startCoding(false)">Review a sample</button></div>`:''}
- <p class="note">Both coders get the same responses. Selected participants are held out of individual answer learning. You can separately enable learning from agreed whole responses. Sample size is your decision.</p>`:`<p>Check that your import includes open text and scores within the ranges in Study setup.</p>`}</div>`:
- `<div class="grid g2">${['A','B'].map(w=>`<div class="card"><h2>Coder ${w}</h2><progress style="width:100%" value="${count(w)}" max="${v.ids.length}"></progress><p>${count(w)} of ${v.ids.length} reviewed</p><button class="btn p" onclick="coderStep('${w}')">${count(w)===v.ids.length?'Check answers':count(w)?'Resume':'Start'} as Coder ${w}</button></div>`).join('')}</div>
- <div class="card" style="margin-top:14px"><h2>Working separately?</h2><p>For independent reviewers on other devices, send each person a blank sheet and the codebook securely. Ask them to fill in the category column and return the sheet. Use a separate copy for each person.</p><p class="note">Files may contain identifying information. This browser has no separate coder accounts. Importing replaces that coder’s decisions.</p><div class="bar"><button class="btn" data-act="vsheet">Download blank sheet</button><button class="btn" data-act="vcb">Download codebook</button><button class="btn" data-act="vimpA">Import A</button><button class="btn" data-act="vimpB">Import B</button></div></div>
- <div class="card" style="margin-top:14px"><h2>Compare reviews</h2><p>Check agreement and resolve differences when both coders finish. You can add AI results whenever you are ready.</p><div class="bar"><button class="btn" onclick="view='validation';render()">See agreement</button><button class="btn" onclick="view='mixed';render()">Open Mixed methods</button></div></div>`}
- ${v.ids.length&&typeof agreementIntro==='function'?agreementIntro():''}
- <p><button class="btn" onclick="view='validation';render()">Advanced sampling and validation</button></p>`;
+ return `<h1>Coder review</h1><p class="sub">Choose your coder role, then open any entry. AI suggestions and the other coder’s judgments stay hidden.</p>
+ ${coderBrowser()}
+ <div class="card" style="margin-top:14px"><h2>Shared review set</h2>
+ <p class="note">${v.ids.length} of ${n} eligible entries included. Selecting a new entry adds it for both coders. The list above always lets you browse the full study.</p>
+ <div class="bar">${n>v.ids.length?'<button class="btn" onclick="addAllCoderRows()">Include all eligible entries</button>':''}
+ ${!v.ids.length&&n>1?`<label class="note">Random sample size <input id="coderN" type="number" min="1" max="${n}" value="${Math.max(1,Math.ceil(n*.2))}" style="width:82px"></label><button class="btn" onclick="startCoding(false)">Draw sample</button>`:''}
+ <button class="btn" onclick="view='validation';render()">Sampling and agreement</button></div>
+ <p class="note">For a random sample, draw it before choosing entries. Use “In review set” to stay within it. Manually added entries are recorded in the report.</p></div>
+ ${v.ids.length?`<details class="card" style="margin-top:14px"><summary>Exchange coding sheets</summary><p>Send each coder a separate copy of the blank sheet and codebook securely. Sheets can contain identifying information. Importing replaces that coder’s decisions.</p><div class="bar"><button class="btn" data-act="vsheet">Download blank sheet</button><button class="btn" data-act="vcb">Download codebook</button><button class="btn" data-act="vimpA">Import A</button><button class="btn" data-act="vimpB">Import B</button></div></details>`:''}
+ ${v.ids.length&&typeof agreementIntro==='function'?agreementIntro():''}`;
 }
 function startCoding(all){
  const v=VK();if(v.ids.length)return;
  const input=$('#coderN');
  if(!all&&(!input.value||!input.reportValidity()))return;
  v.n=all?S.rows.filter(r=>txt(r)&&canJudge(r)).length:Number(input.value);
- v.strat=true;drawSample();save();render();coderStep('A');
+ v.strat=true;drawSample();save();coderBrowserState().filter='set';render(true);
 }
 function coderStep(w,index,showTone=false){
+ coderBrowserState().role=w;
  const v=VK(),ids=v.ids,answers=v[w],book=CBK();
  const i=index??Math.max(0,ids.findIndex(id=>!answers[id]));
  const id=ids[i],r=S.rows.find(x=>x.id===id);if(!r)return;
@@ -2886,7 +2962,7 @@ function coderStep(w,index,showTone=false){
  const current=participants.find(p=>p.id===r.pid);
  const jump=p=>p.rows.map(x=>`<option value="${sample.get(x.id)}" ${x.id===id?'selected':''}>${esc([x.wave,x.date,vid(x.id)].filter(Boolean).join(' · '))} · ${answers[x.id]?'Reviewed':'Pending'}</option>`).join('');
 
- modal(`<div class="bar"><b>Coder ${w} · ${vid(id)}</b><span>${done} of ${ids.length} reviewed</span><button class="btn" onclick="closeM();render()">Save &amp; exit</button></div>
+ modal(`<div class="bar"><b>Coder ${w} · ${vid(id)}</b><span>${done} of ${ids.length} reviewed</span><button class="btn" onclick="closeM();render()">Back to entries</button></div>
  <progress style="width:100%" value="${done}" max="${ids.length}"></progress>
  <div class="bar jumpCoder"><label>Participant<select id="coderPerson">${participants.map((p,j)=>`<option value="${j}" ${p.id===r.pid?'selected':''}>${esc(p.id)}${p.name!==p.id?' · '+esc(p.name):''} · ${p.rows.filter(x=>answers[x.id]).length}/${p.rows.length}</option>`).join('')}</select></label><label>Entry<select id="coderEntry">${jump(current)}</select></label></div>
  <label class="chk"><input type="checkbox" id="showTone"  ${showTone?'checked':''}>Show sentiment beside the comment</label>
@@ -3202,6 +3278,12 @@ function confMx(P) {
       }).join('')}</tr>`,
   ).join('')}</table></div>`;
 }
+function sampleDescription(v){
+ const d=v.drawn;
+ if(!d)return 'No sample drawn.';
+ if(d.manual)return v.ids.length+' of '+d.pool+' eligible entries. '+(d.n?d.n+' initially sampled'+(d.seed?' with seed '+d.seed:'')+'. ':'')+d.manual+' manually included. The combined set is not a random sample.';
+ return v.ids.length+' of '+d.pool+' entries with open text, drawn at random with seed '+d.seed+(d.strat?', stratified by wave':'')+' on '+dstr(v.at)+'.';
+}
 function vReport() {
   const v = VK(),
     st = vstats(),
@@ -3218,7 +3300,7 @@ function vReport() {
   const tiers = [...new Set(ai.map((r) => modelName(S.res[r.id])))].join(', ') || 'none',
     pvs = [...new Set(ai.map((r) => S.res[r.id].pv).filter(Boolean))].join(', ') || 'not recorded',
     cvs = [...new Set(ai.map((r) => S.res[r.id].cv || 1))].join(', ');
-  return `# Validation report: ${S.name}\n\nGenerated ${dstr(Date.now())}.\n\n## Sample\n\n${v.drawn ? `${v.ids.length} of ${v.drawn.pool} entries with open text, drawn at random with seed ${v.drawn.seed}${v.drawn.strat ? ', stratified by wave' : ''} on ${dstr(v.at)}.` : 'No sample drawn.'}\n\nOptional sentiment was displayed for ${Object.keys(v.toneViews?.A||{}).length} responses for Coder A and ${Object.keys(v.toneViews?.B||{}).length} for Coder B in this app. External review conditions are unknown.\n\n## Model labels under test\n\nModels: ${tiers}. Methods: ${[...new Set(ai.map((r) => S.res[r.id].method || 'Legacy'))].join(', ')}. Codebook version: ${cvs}. Prompt fingerprint: ${pvs}. Identifier screening ${screened() ? 'on' : 'off'}. Model names record the selected build. Check the run log for changes in settings or models.\n\n## Agreement\n\n${T(
+  return `# Validation report: ${S.name}\n\nGenerated ${dstr(Date.now())}.\n\n## Sample\n\n${sampleDescription(v)}\n\nOptional sentiment was displayed for ${Object.keys(v.toneViews?.A||{}).length} responses for Coder A and ${Object.keys(v.toneViews?.B||{}).length} for Coder B in this app. External review conditions are unknown.\n\n## Model labels under test\n\nModels: ${tiers}. Methods: ${[...new Set(ai.map((r) => S.res[r.id].method || 'Legacy'))].join(', ')}. Codebook version: ${cvs}. Prompt fingerprint: ${pvs}. Identifier screening ${screened() ? 'on' : 'off'}. Model names record the selected build. Check the run log for changes in settings or models.\n\n## Agreement\n\n${T(
     ['Comparison', 'Items', 'Observed agreement', "Cohen's kappa", '95% bootstrap interval'],
     st.map((s) => [
       s.name,
@@ -3300,7 +3382,7 @@ V.validation = function () {
     : '';
   return `<h1>Validation</h1><div class="bar"><button class="btn p" onclick="view='coders';render()">Open coder review</button>Review responses before or after AI analysis.</div><p class="sub">Use independent human coding to measure how well the model works for this study. Draw the sample before reviewing entries to keep it out of correction examples. ${v.learnConsensus && S.autoPhrases !== false ? 'Agreed labels guide local phrase checks for other participants only.' : 'The sample is held out of automatic phrase learning.'}</p>${staleNote()}
 <div class="card"><h2>1. Draw a sample</h2><div class="bar"><label class="note">Items <input type="number" min="1" max="${elig}" value="${v.n}" data-in="vn" style="width:80px"></label><label class="note">Random seed <input type="number" value="${v.seed}" data-in="vseed" style="width:100px"></label><label class="chk"><input type="checkbox" data-in="vstrat"${v.strat ? ' checked' : ''}>Stratify by wave</label><button class="btn p" data-act="vdraw" ${elig ? '' : 'disabled'}>${v.ids.length ? 'Draw again' : 'Draw sample'}</button></div>
-<p class="note">${elig} entries have comments and usable scores. ${v.ids.length ? `Current sample: ${v.ids.length} ${v.ids.length === 1 ? 'entry' : 'entries'}, drawn ${dstr(v.at)} with seed ${v.drawn ? v.drawn.seed : '?'}. Drawing again clears coder files, adjudication and repeat runs.` : 'The same seed gives the same sample, so you can report it.'}</p></div>
+<p class="note">${elig} entries have comments and usable scores. ${v.ids.length ? `${esc(sampleDescription(v))} Drawing again clears coder files, adjudication and repeat runs.` : 'The same seed gives the same sample, so you can report it.'}</p></div>
 ${
   v.ids.length
     ? `<div class="card" style="margin-top:12px"><h2>2. Human coding</h2><p class="note">The coding sheet contains the answers and comment for each item and no AI labels. Give both coders the same sheet and the codebook, and have them work separately.</p><div class="bar"><button class="btn" data-act="vsheet">Download coding sheet</button><button class="btn" data-act="vcb">Download codebook</button><button class="btn" data-act="vimpA">Import Coder A file</button><button class="btn" data-act="vimpB">Import Coder B file</button></div><p class="note">Coder A: ${nA} of ${v.ids.length} items · Coder B: ${nB} of ${v.ids.length} items</p></div>
