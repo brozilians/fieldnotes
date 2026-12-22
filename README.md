@@ -2,7 +2,18 @@
 
 [Open Fieldnotes](https://brozilians.github.io/fieldnotes/) · [View deployments](https://github.com/brozilians/fieldnotes/actions)
 
-Fieldnotes compares questionnaire scores with open comments in the browser. The app works as a static site. It needs no API key, account, inference service or build step.
+Fieldnotes compares questionnaire scores with open comments. The GitHub Pages app works without a user account or API key. Choose **Explore sample study → Mixed methods** to try it with synthetic data.
+
+## Which AI should I use?
+
+**Online AI** is the initial default. It runs [Llama 3.3 70B FP8 Fast](https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/) on Cloudflare Workers AI. There is no model download. Your selection is remembered in this browser. Use **How it works** for an explanation of the models and labels.
+
+Study files and results are stored in the browser. Before every online run, inspect the screened inputs and confirm **Send and analyse**. Cancel to leave the data on your device. Screening catches common identifiers, approved names and custom terms, but it can miss personal information. Review your study permissions and [Cloudflare’s data usage policy](https://developers.cloudflare.com/workers-ai/platform/data-usage/) before sharing inputs.
+
+- Blind review sends a comment with the question, scale meanings and study context. Recorded scores stay in the browser.
+- Joint review includes scores and the codebook. Correction examples and their notes are optional. Explanations include the recorded scores and proposed label.
+- Online summaries use category counts, quality figures and numbered waves. Up to eight short excerpts can be added explicitly. No participant identifier columns or researcher notes are included in these summaries.
+- **Private AI** runs Qwen3 locally. Choose this for sensitive studies or when the shared online allowance is unavailable. Neither mode automatically falls back to the other.
 
 ## Updating the live site
 
@@ -15,6 +26,7 @@ node --check fieldnotes.js
 node --check sw.js
 node tests/check.cjs
 node tests/offline.cjs
+node tests/cloud.mjs
 ```
 
 The tests use synthetic study records and simulated responses to check scoring, agreement, imports, exports and offline updates. They do not download model weights. To preview, run `python3 -m http.server 8000 --bind 127.0.0.1` and open [the local preview](http://127.0.0.1:8000/). To roll back a faulty release, revert its commit and push the revert to `main`.
@@ -23,9 +35,21 @@ For a new deployment, choose **Settings → Pages → Deploy from a branch → m
 
 Do not commit the separate Models folder, participant files, study backups or report exports. The two example CSVs contain invented responses. Keep other projects on the same origin trustworthy. GitHub Pages projects under one account can share browser storage. Use a dedicated origin or the offline version for sensitive studies.
 
+## Maintaining Online AI
+
+GitHub Pages publishes the interface. The Worker is a separate deployment. For changes to the AI service, sign in to the Cloudflare account that owns the existing fieldnotes-ai Worker and run the following from the repository root with Node.js 24.
+
+```sh
+npx wrangler@4.176.2 login --scopes account:read user:read workers_scripts:write ai:write
+npx wrangler@4.176.2 whoami
+npx wrangler@4.176.2 deploy --config worker/wrangler.toml
+```
+
+The AI binding requires no browser secret. Keep credentials outside the repository. The public endpoint accepts only fixed survey tasks, checks the GitHub Pages origin, limits request size to 32 KiB and applies a per-IP rate limit of 60 requests per minute per Cloudflare location. Origin checks are a browser safeguard and can be imitated by other clients. A Durable Object stores only an aggregate UTC day and estimated usage. It reserves capacity before inference and refunds unused capacity when token counts are available. The shared daily ceiling of 8,500 estimated neurons is conservative. [Actual usage and account limits](https://developers.cloudflare.com/workers-ai/platform/pricing/) may differ. The app preserves completed labels if a run stops. A fork needs its own Worker, allowed origin, AI_URL in fieldnotes.js and connect-src in index.html. Local previews cannot call the production Worker from a browser.
+
 ## Choose a local model
 
-On Mixed methods, choose a model, download the linked GGUF file and select it using **Choose GGUF file**. If the file is already on your computer, select it directly. The optional saved copy uses browser storage and can be removed from the model panel. Clearing site data or running low on disk space may remove it. Only one model is held in memory at a time.
+In Mixed methods, select **Private AI**, choose a model, download the linked GGUF file and select it using **Choose GGUF file**. If the file is already on your computer, select it directly. The optional saved copy uses browser storage and can be removed from the model panel. Clearing site data or running low on disk space may remove it. Only one model is held in memory at a time.
 
 | Model | Download | Intended use |
 |---|---:|---|
@@ -68,7 +92,7 @@ Blind mode uses fixed rules. It assigns low review confidence to uncertain evide
 
 ## Components and reproducibility
 
-The inference engine uses [wllama 4.1.0](https://github.com/ngxson/wllama) and [llama.cpp](https://github.com/ggml-org/llama.cpp) under the MIT license. [SheetJS CE 0.20.3](https://docs.sheetjs.com/) handles Excel files under Apache 2.0. Qwen3 model weights are distributed separately under Apache 2.0. The vendor folder includes license texts. App code uses local assets and does not send study inputs to a hosted model. Only download links navigate to Hugging Face. The host can see regular asset requests.
+Private inference uses [wllama 4.1.0](https://github.com/ngxson/wllama) and [llama.cpp](https://github.com/ggml-org/llama.cpp) under the MIT license. [SheetJS CE 0.20.3](https://docs.sheetjs.com/) handles Excel files under Apache 2.0. Qwen3 model weights are distributed separately under Apache 2.0. The vendor folder includes license texts. The host receives regular asset requests. The private inference runtime is cached on first use. Open and run the local model once while connected before working offline.
 
 The app checks file size and GGUF format. For reproducibility, verify downloaded files with `shasum -a 256` against these SHA-256 digests.
 

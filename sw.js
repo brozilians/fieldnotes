@@ -1,15 +1,12 @@
 // Only the static app shell is cached. Study files and model weights never enter this cache.
 const prefix = 'fieldnotes-shell:' + self.registration.scope + ':';
-const cacheName = prefix + 'v2';
-const shell = [
-  './',
-  './index.html',
-  './fieldnotes.js',
-  './fieldnotes.css',
-  './vendor/wllama.js',
-  './vendor/wllama.wasm',
-  './vendor/xlsx.js',
-].map((x) => new URL(x, self.registration.scope).href);
+const cacheName = prefix + 'v3';
+const shell = ['./', './index.html', './fieldnotes.js', './fieldnotes.css', './vendor/xlsx.js'].map(
+  (x) => new URL(x, self.registration.scope).href,
+);
+const cached = shell.concat(
+  ['./vendor/wllama.js', './vendor/wllama.wasm'].map((x) => new URL(x, self.registration.scope).href),
+);
 self.addEventListener('install', (event) =>
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(shell))),
 );
@@ -17,15 +14,13 @@ self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys())
-        if (key.startsWith(prefix) && key !== cacheName)
-          await caches.delete(key);
+        if (key.startsWith(prefix) && key !== cacheName) await caches.delete(key);
       await self.clients.claim();
     })(),
   ),
 );
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET' || !shell.includes(event.request.url))
-    return;
+  if (event.request.method !== 'GET' || !cached.includes(event.request.url)) return;
   event.respondWith(
     (async () => {
       const cache = await caches.open(cacheName);

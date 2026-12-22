@@ -975,3 +975,48 @@ summary {
     padding: 8px 12px;
   }
 }
+
+.aiInfo span {
+  display: inline-grid;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  font:
+    bold 13px Georgia,
+    serif;
+  margin-right: 4px;
+}
+.aiNotice {
+  border-left: 3px solid var(--g);
+  padding: 12px 16px;
+  background: var(--gp);
+  border-radius: 0 8px 8px 0;
+  line-height: 1.55;
+  font-size: 14px;
+  margin: 10px 0;
+}
+.aiGuide h3 {
+  font-size: 16px;
+  margin: 18px 0 6px;
+}
+.aiGuide p,
+.sendDialog p {
+  line-height: 1.55;
+  margin: 10px 0 16px;
+}
+.sendDialog .preview {
+  max-height: 30vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.privateDetail {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.footnote .aiInfo {
+  margin-right: 10px;
+}

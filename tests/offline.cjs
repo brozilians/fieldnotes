@@ -66,19 +66,19 @@ function emit(name, props = {}) {
 (async () => {
   await emit('install');
   await emit('activate');
-  const get = (file, method = 'GET') =>
-    emit('fetch', { request: { url: scope + file, method } });
+  const get = (file, method = 'GET') => emit('fetch', { request: { url: scope + file, method } });
   assert.equal((await get('fieldnotes.js')).body, 'new');
+  assert.ok(!saved.has(scope + 'vendor/wllama.wasm'));
+  await get('vendor/wllama.wasm');
   online = false;
+  assert.equal(await get('vendor/wllama.wasm'), 'new');
   assert.equal(await get('fieldnotes.js'), 'new');
   assert.equal(await get(''), 'old');
   assert.equal(get('responses.csv'), undefined);
   assert.equal(get('data.json'), undefined);
   assert.equal(get('index.html', 'POST'), undefined);
   assert.equal(get('model.gguf'), undefined);
-  console.log(
-    'PASS: subpath hosting, fresh releases, offline fallback, private files excluded',
-  );
+  console.log('PASS: subpath hosting, fresh releases, offline fallback, private files excluded');
 })().catch((err) => {
   console.error(err);
   process.exitCode = 1;
