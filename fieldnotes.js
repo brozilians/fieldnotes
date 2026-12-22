@@ -1683,6 +1683,8 @@ async function delStudy(id) {
   if (!s) return;
   if (await ask(`Delete “${s.name}” and all its entries and AI labels from this browser?`, 'Delete study')) {
     delete DB.studies[id];
+    if(DB.modelProgress)delete DB.modelProgress[id];
+    for(const k of ['specialistSources','agreementSources'])if(DB[k])DB[k]=DB[k].filter(x=>x!==id);
     if (DB.cur === id) pick('');
     save();
     view = 'library';
@@ -2747,10 +2749,11 @@ function coderHome(){
  ${!v.ids.length?`<div class="card"><h2>Which responses should we review?</h2><p>${n} of ${S.rows.length} responses have a comment and at least one usable answer.</p>
  ${n?`<div class="bar"><button class="btn p" onclick="startCoding(true)">Review all ${n} responses</button></div>
  ${n>1?`<p>For a smaller review, choose how many responses to draw at random. Fieldnotes balances the sample across waves where possible.</p><div class="bar"><label>Responses <input id="coderN" type="number" min="1" max="${n}" value="${Math.min(n-1,Math.ceil(n*.2))}" style="width:90px"></label><button class="btn" onclick="startCoding(false)">Review a sample</button></div>`:''}
- <p class="note">Both coders get the same responses. Selected participants are reserved for validation, so reviewing everyone excludes this whole study from automatic training. Sample size is your decision.</p>`:`<p>Check that your import includes open text and scores within the ranges in Study setup.</p>`}</div>`:
+ <p class="note">Both coders get the same responses. Selected participants are held out of individual answer learning. You can separately enable learning from agreed whole responses. Sample size is your decision.</p>`:`<p>Check that your import includes open text and scores within the ranges in Study setup.</p>`}</div>`:
  `<div class="grid g2">${['A','B'].map(w=>`<div class="card"><h2>Coder ${w}</h2><progress style="width:100%" value="${count(w)}" max="${v.ids.length}"></progress><p>${count(w)} of ${v.ids.length} reviewed</p><button class="btn p" onclick="coderStep('${w}')">${count(w)===v.ids.length?'Check answers':count(w)?'Resume':'Start'} as Coder ${w}</button></div>`).join('')}</div>
  <div class="card" style="margin-top:14px"><h2>Working separately?</h2><p>For independent reviewers on other devices, send each person a blank sheet and the codebook securely. Ask them to fill in the category column and return the sheet. Use a separate copy for each person.</p><p class="note">Files may contain identifying information. This browser has no separate coder accounts. Importing replaces that coder’s decisions.</p><div class="bar"><button class="btn" data-act="vsheet">Download blank sheet</button><button class="btn" data-act="vcb">Download codebook</button><button class="btn" data-act="vimpA">Import A</button><button class="btn" data-act="vimpB">Import B</button></div></div>
  <div class="card" style="margin-top:14px"><h2>Compare reviews</h2><p>Check agreement and resolve differences when both coders finish. You can add AI results whenever you are ready.</p><div class="bar"><button class="btn" onclick="view='validation';render()">See agreement</button><button class="btn" onclick="view='mixed';render()">Open Mixed methods</button></div></div>`}
+ ${v.ids.length&&typeof agreementIntro==='function'?agreementIntro():''}
  <p><button class="btn" onclick="view='validation';render()">Advanced sampling and validation</button></p>`;
 }
 function startCoding(all){

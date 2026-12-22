@@ -1158,3 +1158,7 @@ dialog:has(.responsePanel){width:min(850px,95vw);max-width:95vw}
 .coderAnswer small{font-weight:400;color:var(--ink);opacity:.8}
 .coderAnswer{overflow-wrap:anywhere}
 @media(max-width:620px){.responsePanel{grid-template-columns:1fr}}
+#progressPanel {scroll-margin-top:16px}
+#progressPanel .historyLine{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0;font-size:14px}
+#progressPanel .historyLine progress{width:min(180px,100%);accent-color:var(--g)}
+#progressPanel .chk{display:flex;margin:8px 0;align-items:center}
