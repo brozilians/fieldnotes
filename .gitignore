@@ -27,3 +27,12 @@
 !/language.js
 !/vendor/sentiment-words.js
 !/vendor/language-id.js
+!/specialist.js
+!/nli-worker.mjs
+!/vendor/ort.wasm.bundle.min.mjs
+!/vendor/ort-wasm-simd-threaded.wasm
+!/vendor/tokenizers.min.mjs
+!/vendor/tokenizers-LICENSE.txt
+!/vendor/ort-LICENSE.txt
+!/tests/specialist.cjs
+!/vendor/ort-wasm-simd-threaded.mjs

@@ -399,7 +399,7 @@ function methodSettings() {
   return `<div class="card readiness"><label><b>Analysis method</b> <select id="approach"><option value="blind" ${useBlind() ? 'selected' : ''} ${anchored() ? '' : 'disabled'}>Blind scale comparison</option><option value="joint" ${!useBlind() ? 'selected' : ''}>Joint codebook review</option></select></label>
  <p class="note">${useBlind() ? 'The model reads the comment separately for each question without seeing the participant’s scores. Fieldnotes then compares the inferred response with the recorded score. This mode uses fixed rules, independent of custom codebook edits and correction examples.' : 'The model reads scores and comments together using your codebook. Pilot this on human-coded entries before a full run. Small models can misread score direction.'}</p>
  ${!anchored() ? '<div class="warn">Blind comparison needs two endpoint meanings for each question. For comments covering multiple topics, set these up before labelling.</div>' : ''}
- <div class="bar"><button class="btn" onclick="anchorDialog()">Set up item-by-item comparison</button><button class="btn" onclick="view='sentiment';render()">Sentiment &amp; phrases</button></div>
+ <div class="bar"><button class="btn" onclick="anchorDialog()">Set up item-by-item comparison</button><button class="btn" onclick="view='sentiment';render()">Sentiment &amp; phrases</button><button class="btn" onclick="view='specialist';render()">Multilingual review</button><button class="btn" onclick="view='coders';render()">Coder review</button></div>
  ${exampleSwitch()}
  ${useBlind() ? '<details><summary>How the comparison works</summary><p class="note">' + blindRule + '</p></details>' : ''}</div>`;
 }
@@ -1169,6 +1169,7 @@ try {
   }
 } catch {}
 const pick = (id) => {
+  if(typeof specialistReset==="function") specialistReset();
   DB.cur = DB.studies[id] ? id : '';
   S = DB.studies[DB.cur] || NOS;
   resetLearning();
@@ -1176,6 +1177,7 @@ const pick = (id) => {
 pick(DB.cur);
 if (DB.cur) view = 'overview';
 const save = () => {
+  if(typeof specialistReset==="function" && (view!=="specialist" || specialistRun)) specialistReset();
   resetLearning();
   if (memOnly) return;
   try {
@@ -1727,6 +1729,8 @@ function lineChart() {
 }
 const V = {
   sentiment: localView,
+  specialist: () => specialistView(),
+  coders: coderHome,
   overview() {
     const E = chk();
     if (E) return E;
@@ -2014,7 +2018,7 @@ function openEntry(id) {
   const a = S.res[id],
     m = hum()[id] || {};
   modal(
-    `<h2>${esc(r.pname)}</h2><p class="note">${esc(r.pid)} · ${esc(r.wave)}${r.date ? ' · ' + esc(r.date) : ''}</p><h3 class="note">ANSWERS</h3>${S.qs.map((q) => `<div style="display:flex;justify-content:space-between"><span>${esc(qn(q))}</span><b>${r.ans[q.id] ?? 'Not recorded'}</b></div>`).join('')}<h3 class="note" style="margin-top:14px">OPEN TEXT</h3><p>${esc(txt(r) || 'No open text recorded.')}</p><div id="localEvidenceBox">${localOverview(r)}</div><h3 class="note">AI REVIEW</h3><div id="ai">${aiBlock(id)}</div>${a && txt(r) ? '<button class="btn" id="exb">Explain this label</button>' : ''}<h3 class="note" style="margin-top:14px">YOUR CATEGORY</h3><div class="fm"><select id="hs"><option value="">Not set</option>${Object.keys(
+    `<h2>${esc(r.pname)}</h2><p class="note">${esc(r.pid)} · ${esc(r.wave)}${r.date ? ' · ' + esc(r.date) : ''}</p>${responsePanel(r,!!txt(r))}<div id="localEvidenceBox">${localOverview(r)}</div><h3 class="note">AI REVIEW</h3><div id="ai">${aiBlock(id)}</div>${a && txt(r) ? '<button class="btn" id="exb">Explain this label</button>' : ''}<h3 class="note" style="margin-top:14px">YOUR CATEGORY</h3><div class="fm"><select id="hs"><option value="">Not set</option>${Object.keys(
       REL,
     )
       .map((k) => `<option value="${k}"${m.relation === k ? ' selected' : ''}>${REL[k]}</option>`)
@@ -2058,7 +2062,10 @@ function refreshAfter() {
     const sw = $('#sumw');
     if (sw) sw.innerHTML = summaryCard();
     updRck();
-  } else render();
+  } else {
+    if(view==='specialist'&&specialistReport)specialistReport.status='Review saved. Run again to apply changes to future suggestions.';
+    render(true);
+  }
 }
 
 async function dlCsv() {
@@ -2718,6 +2725,76 @@ function shuf(a, R) {
   }
   return a;
 }
+function answerSummary(r){
+ return '<div class="answerList">'+fields().map(q=>{
+ const value=r.ans[q.id],valid=usable(q,value),end=valid?(value===q.min?q.low:value===q.max?q.high:''):'';
+ return `<div class="coderAnswer"><span>${esc(q.label||qn(q))}<br><small>${esc(q.min)} · ${esc(q.low||'Low')} — ${esc(q.max)} · ${esc(q.high||'High')}</small></span><strong>${valid?esc(value):value==null?'No answer':'Outside range'}${end?'<br><small>'+esc(end)+'</small>':''}</strong></div>`;
+ }).join('')+'</div>';
+}
+function responsePanel(r,show=false){
+ const t=show?commentTone(r,fragmentsOf(txt(r))):null;
+ const words=t?[...new Set(t.hits.map(h=>h.word))].slice(0,5):[];
+ return `<div class="responsePanel"><section><h3>${esc(S.text?.label||'Participant comment')}</h3><p style="white-space:pre-wrap">${esc(txt(r)||'No comment recorded')}</p></section>
+ ${t?`<section class="toneAside"><div class="eyebrow">Comment tone</div><h3>${esc(t.tone)}</h3><p class="note">${words.length?'Words detected · '+esc(words.join(', ')):'No reliable English tone cues.'}</p><small>English word check only. Tone alone cannot establish agreement.</small></section>`:''}</div>
+ <h3>Questions and answers</h3>${answerSummary(r)}`;
+}
+function coderHome(){
+ const err=chk();if(err)return err;
+ const v=VK(),n=S.rows.filter(r=>txt(r)&&canJudge(r)).length;
+ const count=w=>v.ids.filter(id=>v[w][id]).length;
+ return `<div class="eyebrow">Independent human review</div><h1>Coder review</h1>
+ <p class="sub">Compare each comment with its scores. You can start before running Mixed methods. The review screen hides AI suggestions and the other coder’s answers.</p>
+ ${!v.ids.length?`<div class="card"><h2>Which responses should we review?</h2><p>${n} of ${S.rows.length} responses have a comment and at least one usable answer.</p>
+ ${n?`<div class="bar"><button class="btn p" onclick="startCoding(true)">Review all ${n} responses</button></div>
+ ${n>1?`<p>For a smaller review, choose how many responses to draw at random. Fieldnotes balances the sample across waves where possible.</p><div class="bar"><label>Responses <input id="coderN" type="number" min="1" max="${n}" value="${Math.min(n-1,Math.ceil(n*.2))}" style="width:90px"></label><button class="btn" onclick="startCoding(false)">Review a sample</button></div>`:''}
+ <p class="note">Both coders get the same responses. Selected participants are reserved for validation, so reviewing everyone excludes this whole study from automatic training. Sample size is your decision.</p>`:`<p>Check that your import includes open text and scores within the ranges in Study setup.</p>`}</div>`:
+ `<div class="grid g2">${['A','B'].map(w=>`<div class="card"><h2>Coder ${w}</h2><progress style="width:100%" value="${count(w)}" max="${v.ids.length}"></progress><p>${count(w)} of ${v.ids.length} reviewed</p><button class="btn p" onclick="coderStep('${w}')">${count(w)===v.ids.length?'Check answers':count(w)?'Resume':'Start'} as Coder ${w}</button></div>`).join('')}</div>
+ <div class="card" style="margin-top:14px"><h2>Working separately?</h2><p>For independent reviewers on other devices, send each person a blank sheet and the codebook securely. Ask them to fill in the category column and return the sheet. Use a separate copy for each person.</p><p class="note">Files may contain identifying information. This browser has no separate coder accounts. Importing replaces that coder’s decisions.</p><div class="bar"><button class="btn" data-act="vsheet">Download blank sheet</button><button class="btn" data-act="vcb">Download codebook</button><button class="btn" data-act="vimpA">Import A</button><button class="btn" data-act="vimpB">Import B</button></div></div>
+ <div class="card" style="margin-top:14px"><h2>Compare reviews</h2><p>Check agreement and resolve differences when both coders finish. You can add AI results whenever you are ready.</p><div class="bar"><button class="btn" onclick="view='validation';render()">See agreement</button><button class="btn" onclick="view='mixed';render()">Open Mixed methods</button></div></div>`}
+ <p><button class="btn" onclick="view='validation';render()">Advanced sampling and validation</button></p>`;
+}
+function startCoding(all){
+ const v=VK();if(v.ids.length)return;
+ const input=$('#coderN');
+ if(!all&&(!input.value||!input.reportValidity()))return;
+ v.n=all?S.rows.filter(r=>txt(r)&&canJudge(r)).length:Number(input.value);
+ v.strat=true;drawSample();save();render();coderStep('A');
+}
+function coderStep(w,index,showTone=false){
+ const v=VK(),ids=v.ids,answers=v[w],book=CBK();
+ const i=index??Math.max(0,ids.findIndex(id=>!answers[id]));
+ const id=ids[i],r=S.rows.find(x=>x.id===id);if(!r)return;
+ const done=ids.filter(k=>answers[k]).length;
+ modal(`<div class="bar"><b>Coder ${w} · ${vid(id)}</b><span>${done} of ${ids.length} reviewed</span><button class="btn" onclick="closeM();render()">Save &amp; exit</button></div>
+ <progress style="width:100%" value="${done}" max="${ids.length}"></progress>
+ <label class="chk"><input type="checkbox" id="showTone" ${showTone?'checked':''}>Show sentiment beside the comment</label>
+ <small>Leave off for an unaided review. Use is recorded in the validation report.</small>
+ <div id="coderResponse">${responsePanel(r,showTone)}</div>
+ <details><summary>Read the study instructions</summary><p style="white-space:pre-wrap">${esc(cbMd())}</p></details>
+ <h3>How does the comment fit the answers?</h3>
+ ${CATN.map(k=>`<label class="coderChoice"><input type="radio" name="coderChoice" value="${k}" ${answers[id]===k?'checked':''}><span><b>${esc(REL[k])}</b><br><small>${esc(book.cats[k].def)}</small></span></label>`).join('')}
+ <p class="note" id="coderSaved" role="status">${memOnly?'Session only. Export the study before closing this tab.':'Each choice saves in this browser.'}</p>
+ <div class="bar"><button class="btn" id="coderPrev" ${!i?'disabled':''}>Back</button><button class="btn" id="coderSkip">Skip for now</button><button class="btn p" id="coderNext" ${!answers[id]?'disabled':''}>${done===ids.length?'Finish':'Next response'}</button></div>`);
+ function logTone(){
+ v.toneViews||={A:{},B:{}};v.toneViews[w][id]=true;save();
+ }
+ if(showTone)logTone();
+ $('#showTone').onchange=e=>{showTone=e.target.checked;if(showTone)logTone();$('#coderResponse').innerHTML=responsePanel(r,showTone)};
+ $('#dlg').scrollTop=0;$('#dlg').onclose=()=>render(true);
+ for(const radio of document.querySelectorAll('[name=coderChoice]'))radio.onchange=()=>{
+ if(answers[id]!==radio.value)delete v.adj[id];
+ answers[id]=radio.value;save();$('#coderSaved').textContent=memOnly?'Saved for this session.':'Choice recorded.';$('#coderNext').disabled=false;
+ $('#coderNext').textContent=ids.every(k=>answers[k])?'Finish':'Next response';
+ };
+ $('#coderPrev').onclick=()=>coderStep(w,i-1,showTone);
+ $('#coderSkip').onclick=()=>ids.length===1?closeM():coderStep(w,(i+1)%ids.length,showTone);
+ $('#coderNext').onclick=()=>{
+ const next=ids.map((_,j)=>(i+1+j)%ids.length).find(j=>!answers[ids[j]]);
+ if(next!==undefined)return coderStep(w,next,showTone);
+ closeM();toast('Coder '+w+' finished. All responses reviewed.');
+ };
+}
+
 function drawSample() {
   const v = VK(),
     R = rng(v.seed),
@@ -2752,6 +2829,7 @@ function drawSample() {
       .map((r) => r.id);
   v.ids = shuf(ids, R);
   v.learnConsensus = false;
+  delete v.toneViews;
   v.A = {};
   v.B = {};
   v.adj = {};
@@ -3016,7 +3094,7 @@ function vReport() {
   const tiers = [...new Set(ai.map((r) => modelName(S.res[r.id])))].join(', ') || 'none',
     pvs = [...new Set(ai.map((r) => S.res[r.id].pv).filter(Boolean))].join(', ') || 'not recorded',
     cvs = [...new Set(ai.map((r) => S.res[r.id].cv || 1))].join(', ');
-  return `# Validation report: ${S.name}\n\nGenerated ${dstr(Date.now())}.\n\n## Sample\n\n${v.drawn ? `${v.ids.length} of ${v.drawn.pool} entries with open text, drawn at random with seed ${v.drawn.seed}${v.drawn.strat ? ', stratified by wave' : ''} on ${dstr(v.at)}.` : 'No sample drawn.'}\n\n## Model labels under test\n\nModels: ${tiers}. Methods: ${[...new Set(ai.map((r) => S.res[r.id].method || 'Legacy'))].join(', ')}. Codebook version: ${cvs}. Prompt fingerprint: ${pvs}. Identifier screening ${screened() ? 'on' : 'off'}. Model names record the selected build. Check the run log for changes in settings or models.\n\n## Agreement\n\n${T(
+  return `# Validation report: ${S.name}\n\nGenerated ${dstr(Date.now())}.\n\n## Sample\n\n${v.drawn ? `${v.ids.length} of ${v.drawn.pool} entries with open text, drawn at random with seed ${v.drawn.seed}${v.drawn.strat ? ', stratified by wave' : ''} on ${dstr(v.at)}.` : 'No sample drawn.'}\n\nOptional sentiment was displayed for ${Object.keys(v.toneViews?.A||{}).length} responses for Coder A and ${Object.keys(v.toneViews?.B||{}).length} for Coder B in this app. External review conditions are unknown.\n\n## Model labels under test\n\nModels: ${tiers}. Methods: ${[...new Set(ai.map((r) => S.res[r.id].method || 'Legacy'))].join(', ')}. Codebook version: ${cvs}. Prompt fingerprint: ${pvs}. Identifier screening ${screened() ? 'on' : 'off'}. Model names record the selected build. Check the run log for changes in settings or models.\n\n## Agreement\n\n${T(
     ['Comparison', 'Items', 'Observed agreement', "Cohen's kappa", '95% bootstrap interval'],
     st.map((s) => [
       s.name,
@@ -3096,7 +3174,7 @@ V.validation = function () {
   const p = v.pause
     ? `<div class="warn">${esc(v.pause.msg || 'Run interrupted.')} Completed labels are kept.</div>`
     : '';
-  return `<h1>Validation</h1><p class="sub">Use independent human coding to measure how well the model works for this study. Draw the sample before reviewing entries to keep it out of correction examples. ${v.learnConsensus && S.autoPhrases !== false ? 'Agreed labels guide local phrase checks for other participants only.' : 'The sample is held out of automatic phrase learning.'}</p>${staleNote()}
+  return `<h1>Validation</h1><div class="bar"><button class="btn p" onclick="view='coders';render()">Open coder review</button>Review responses before or after AI analysis.</div><p class="sub">Use independent human coding to measure how well the model works for this study. Draw the sample before reviewing entries to keep it out of correction examples. ${v.learnConsensus && S.autoPhrases !== false ? 'Agreed labels guide local phrase checks for other participants only.' : 'The sample is held out of automatic phrase learning.'}</p>${staleNote()}
 <div class="card"><h2>1. Draw a sample</h2><div class="bar"><label class="note">Items <input type="number" min="1" max="${elig}" value="${v.n}" data-in="vn" style="width:80px"></label><label class="note">Random seed <input type="number" value="${v.seed}" data-in="vseed" style="width:100px"></label><label class="chk"><input type="checkbox" data-in="vstrat"${v.strat ? ' checked' : ''}>Stratify by wave</label><button class="btn p" data-act="vdraw" ${elig ? '' : 'disabled'}>${v.ids.length ? 'Draw again' : 'Draw sample'}</button></div>
 <p class="note">${elig} entries have comments and usable scores. ${v.ids.length ? `Current sample: ${v.ids.length} ${v.ids.length === 1 ? 'entry' : 'entries'}, drawn ${dstr(v.at)} with seed ${v.drawn ? v.drawn.seed : '?'}. Drawing again clears coder files, adjudication and repeat runs.` : 'The same seed gives the same sample, so you can report it.'}</p></div>
 ${
@@ -3107,7 +3185,7 @@ ${methodSettings()}${panel()}
 <div class="bar"><button class="btn p" data-act="vlabel" data-empty="${lab >= v.ids.length}"${lab >= v.ids.length ? ' disabled' : ''}>Label remaining sample</button><button class="btn" data-act="vpreview">Preview model input</button><button class="btn" data-act="vrep" data-empty="${!lab}"${lab ? '' : ' disabled'}>Compare another run</button><button class="btn" data-act="vstop" id="vstop" hidden>Stop</button></div>
 <div id="vprog" hidden><progress id="vpb" max="1" value="0"></progress><div class="note" id="vpt"></div></div><p class="note">Choose the same model to check consistency or the other model for a second opinion. Repeats preserve initial labels. The last five runs are kept. Deterministic settings may yield identical results.</p></div>${repeatPanel()}
 ${dis.length ? `<div class="card sc" style="margin-top:12px"><h2>4. Adjudicate disagreements</h2><p class="note">${dis.length} item${dis.length > 1 ? 's' : ''} where the coders differ. Model labels are hidden here. Choose the agreed category for each; undecided items are left out of the consensus.</p><table><tr><th>Item</th><th>Answers</th><th>Text</th><th>A</th><th>B</th><th>Consensus</th></tr>${dis.map((r) => `<tr><td>${vid(r.id)}<br><span class="note">${esc(r.wave)}</span></td><td class="note">${S.qs.map((q) => esc(qn(q)) + ' ' + (r.ans[q.id] ?? '-')).join('<br>')}</td><td style="min-width:240px">${esc(txt(r))}</td><td><span class="tag ${v.A[r.id]}">${REL[v.A[r.id]]}</span></td><td><span class="tag ${v.B[r.id]}">${REL[v.B[r.id]]}</span></td><td><select data-in="vadj" data-id="${r.id}"><option value="">Undecided</option>${opt(v.adj[r.id])}</select></td></tr>`).join('')}</table></div>` : ''}
-<div class="card" style="margin-top:12px"><h2>Agreement</h2>${st.some((s) => s.n) ? `<div class="sc"><table><tr><th>Comparison</th><th>Items</th><th>Observed agreement</th><th>Cohen’s kappa</th><th>95% bootstrap interval</th></tr>${st.map((s) => `<tr><td>${esc(s.name)}</td><td>${s.n}</td><td>${ktxt(s)}</td></tr>`).join('')}</table></div><p class="note">Consensus is the shared category where both coders agree, and your adjudicated category where they differ. Kappa depends on how common each category is, so read it alongside the counts.</p>` : '<p class="note">Agreement appears here once coder files and model labels are in.</p>'}
+<div class="card" style="margin-top:12px"><h2>Agreement</h2>${st.some((s) => s.n) ? `<div class="sc"><table><tr><th>Comparison</th><th>Items</th><th>Observed agreement</th><th>Cohen’s kappa</th><th>95% bootstrap interval</th></tr>${st.map((s) => `<tr><td>${esc(s.name)}</td><td>${s.n}</td><td>${ktxt(s)}</td></tr>`).join('')}</table></div><p class="note">Consensus is the shared category where both coders agree, and your adjudicated category where they differ. Kappa depends on how common each category is, so read it alongside the counts.</p>` : '<p class="note">Agreement appears when both coders have reviewed the same responses. AI is optional.</p>'}
 ${
   Pc.length
     ? `<h2 style="margin-top:16px">Initial model against consensus, by category</h2><div class="sc"><table><tr><th>Category</th><th>Consensus n</th><th>Precision</th><th>Recall</th><th>F1</th></tr>${prf(
@@ -3158,8 +3236,10 @@ function validateStudy(s) {
       Array.isArray(s.disabledPhrases) &&
         s.disabledPhrases.every((k) => typeof k === 'string' && k.length < 1500),
     );
+  if(s.val?.toneViews)for(const w of ['A','B'])check(typeof s.val.toneViews[w]==='object'&&s.val.toneViews[w]!==null&&Object.keys(s.val.toneViews[w]).every(id));
   if (s.val?.learnConsensus !== undefined) check(typeof s.val.learnConsensus === 'boolean');
   if (s.autoPhrases !== undefined) check(typeof s.autoPhrases === 'boolean');
+  for(const q of s.qs) for(const k of ['lowClaim','highClaim']) if(q[k]!=null) check(typeof q[k]==='string'&&q[k].length<=500);
   for (const q of s.qs) check(id(q.id) && Number.isFinite(q.min) && Number.isFinite(q.max));
   for (const q of s.qs)
     if (q.localCheck != null)

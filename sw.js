@@ -1,18 +1,27 @@
 // Only the static app shell is cached. Study files and model weights never enter this cache.
 const prefix = 'fieldnotes-shell:' + self.registration.scope + ':';
-const cacheName = prefix + 'v5';
+const cacheName = prefix + 'v6';
 const shell = [
   './',
   './index.html',
   './fieldnotes.js',
   './language.js',
+  './specialist.js',
+  './nli-worker.mjs',
   './vendor/language-id.js',
   './vendor/sentiment-words.js',
   './fieldnotes.css',
   './vendor/xlsx.js',
 ].map((x) => new URL(x, self.registration.scope).href);
 const cached = shell.concat(
-  ['./vendor/wllama.js', './vendor/wllama.wasm'].map((x) => new URL(x, self.registration.scope).href),
+  [
+    './vendor/ort-wasm-simd-threaded.mjs',
+    './vendor/ort.wasm.bundle.min.mjs',
+    './vendor/ort-wasm-simd-threaded.wasm',
+    './vendor/tokenizers.min.mjs',
+    './vendor/wllama.js',
+    './vendor/wllama.wasm',
+  ].map((x) => new URL(x, self.registration.scope).href),
 );
 self.addEventListener('install', (event) =>
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(shell))),
