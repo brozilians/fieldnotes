@@ -458,7 +458,7 @@ function onlineInput(kind, system, data) {
 function aiInfo() {
   modal(`<div class="eyebrow">Fieldnotes guide</div><h2>Which AI should I use?</h2>
   <div class="aiGuide"><h3>Online AI · Llama 3.3 70B</h3><p>Start here for a study approved for online processing. No model download, account or key is needed. You review the screened input before each run. Cloudflare Workers AI processes it over the internet. Daily capacity is shared by all users.</p>
-  <h3>Private AI · Qwen3</h3><p>Choose this for sensitive studies or offline work. Choose 4B Instruct 2507 or the original 4B (2.50 GB each), or 1.7B (1.11 GB) on lower-memory devices. Compare models on the same validation sample. After setup, your browser runs the model on the CPU. Study inputs stay on your device. The B refers to billions of model parameters. Size alone cannot establish accuracy.</p>
+  <h3>Private AI · Qwen3</h3><p>Choose this for sensitive studies or offline work. Choose 4B Instruct 2507 or the original 4B (2.50 GB each), or 1.7B (1.11 GB) on lower-memory devices. Instruct 2507 is a multilingual instruction-following model. Fieldnotes uses a compressed 4-bit version with a 4,096-token context. It has no built-in knowledge of your study. Compare models on the same validation sample. After setup, your browser runs the model on the CPU. Study inputs stay on your device. The B refers to billions of model parameters. Size alone cannot establish accuracy.</p>
   <h3>How the comparison works</h3><p>Blind comparison asks the model what each comment suggests, then compares it to the recorded score in your browser. Joint review gives the model the scores, comment and your codebook together.</p>
   <p><b>Convergent</b> means the evidence agrees. <b>Divergent</b> means it conflicts. <b>Mixed</b> means there is evidence of both. <b>Expansive</b> adds context. <b>Unclear</b> means the evidence is insufficient or ambiguous.</p>
   <p>AI can misread meaning, negation and scale direction. Check the original evidence and use Validation to compare labels with independent human coding. Confidence is a review cue, not a probability.</p></div>
@@ -1062,7 +1062,9 @@ document.addEventListener('click', (e) => {
     cb = s.cb ? clone({ gen: s.cb.gen, cats: s.cb.cats }) : DCB();
   addStudy(s.name + ' · new study', '', {
     analysis: s.analysis,
-    qs: clone(s.qs).map(({ localCheck, ...q }) => q),
+    qs: clone(s.qs).map(({ localCheck, ...q }) =>
+      localCheck?.direction ? { ...q, localCheck: { direction: localCheck.direction } } : q,
+    ),
     text: s.text ? clone(s.text) : undefined,
     cb: {
       v: 1,
@@ -1081,7 +1083,7 @@ function scaleEditor() {
     .map((q, i) => {
       const f = (k, label, hint, numeric = false) =>
         `<label>${label}<input data-q="${i}" data-k="${k}" type="${numeric ? 'number' : 'text'}" ${numeric ? 'step="any"' : ''} value="${esc(q[k] ?? '')}" placeholder="${hint}"></label>`;
-      return `<div class="card fm scale"><div class="modelTop"><b>${esc(q.id)}</b><button class="btn quiet" data-rm="${i}">Remove</button></div>${f('short', 'Short label', 'e.g. Sleep quality')}${f('label', 'Question wording', 'What did the participant see?')}<div class="range">${f('min', 'Minimum', '1', true)}${f('low', 'Meaning at minimum', 'e.g. Very poor')}${f('max', 'Maximum', '5', true)}${f('high', 'Meaning at maximum', 'e.g. Excellent')}</div><label>Scoring notes<textarea data-q="${i}" data-k="def" rows="2" placeholder="How should the model interpret this score?">${esc(q.def || '')}</textarea></label><label class="chk"><input type="checkbox" data-include="${i}" ${q.skip ? '' : 'checked'}>Compare with comments</label>${q.inferred || q.guess ? '<span class="note">Inferred range · verify the endpoints</span>' : ''}</div>`;
+      return `<div class="card fm scale"><div class="modelTop"><b>${esc(q.id)}</b><button class="btn quiet" data-rm="${i}">Remove</button></div>${f('short', 'Short label', 'e.g. Sleep quality')}${f('label', 'Question wording', 'What did the participant see?')}<div class="range">${f('min', 'Minimum', '1', true)}${f('low', 'Meaning at minimum', 'e.g. Very poor')}${f('max', 'Maximum', '5', true)}${f('high', 'Meaning at maximum', 'e.g. Excellent')}</div><label>Scoring notes<textarea data-q="${i}" data-k="def" rows="2" placeholder="How should the model interpret this score?">${esc(q.def || '')}</textarea></label>${autoDirectionField(q, i)}<label class="chk"><input type="checkbox" data-include="${i}" ${q.skip ? '' : 'checked'}>Compare with comments</label>${q.inferred || q.guess ? '<span class="note">Inferred range · verify the endpoints</span>' : ''}</div>`;
     })
     .join('')}</div>`;
 }
@@ -1097,8 +1099,9 @@ function exportSetup() {
     q.low,
     q.high,
     q.skip ? 'no' : 'yes',
+    settingsFor(q).direction || 'auto',
   ]);
-  if (S.text) rows.push([S.text.id, '', S.text.label, S.text.def, 'text', '', '', '', '', '']);
+  if (S.text) rows.push([S.text.id, '', S.text.label, S.text.def, 'text', '', '', '', '', '', '']);
   saveFile(
     'study-setup.csv',
     '\uFEFF' +
@@ -1114,6 +1117,7 @@ function exportSetup() {
           'low_anchor',
           'high_anchor',
           'compare',
+          'sentiment_direction',
         ],
         rows,
       ),
@@ -1167,10 +1171,12 @@ try {
 const pick = (id) => {
   DB.cur = DB.studies[id] ? id : '';
   S = DB.studies[DB.cur] || NOS;
+  resetLearning();
 };
 pick(DB.cur);
 if (DB.cur) view = 'overview';
 const save = () => {
+  resetLearning();
   if (memOnly) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(DB));
@@ -1387,6 +1393,9 @@ function importSetup(tb) {
       low: g(first(['low_anchor', 'min_label'])),
       high: g(first(['high_anchor', 'max_label'])),
       skip: /^(no|false|0)$/i.test(g(first(['compare']))),
+      ...(['positive', 'negative', 'none'].includes(g(first(['sentiment_direction'])).toLowerCase())
+        ? { localCheck: { direction: g(first(['sentiment_direction'])).toLowerCase() } }
+        : {}),
       col: g(cI) || short || label,
       short: wording ? short : '',
       label,
@@ -1504,6 +1513,8 @@ async function applyMap() {
     S.hum = {};
     delete S.sum;
     delete S.val;
+    delete S.itemReviews;
+    delete S.languageReviews;
     delete S.pause;
     S.log = [];
   }
@@ -2009,7 +2020,7 @@ function openEntry(id) {
       .map((k) => `<option value="${k}"${m.relation === k ? ' selected' : ''}>${REL[k]}</option>`)
       .join(
         '',
-      )}</select><input id="hn" placeholder="Why does this label fit?" value="${esc(m.note || '')}"></div>${teachPanel(r)}<p class="note">Your category takes priority in Results. To guide later joint reviews, enable saved examples in Mixed methods. Use Sentiment &amp; phrases to teach item-specific wording.</p><div class="bar"><button class="btn p" id="hsv">Save my category</button><button class="btn" id="cl">Close</button></div>`,
+      )}</select><input id="hn" placeholder="Why does this label fit?" value="${esc(m.note || '')}"></div>${reviewedEvidencePanel(r)}${teachPanel(r)}<p class="note">Your category takes priority in Results. To guide later joint reviews, enable saved examples in Mixed methods. ${S.autoPhrases === false ? 'Automatic phrase learning is off.' : studyLearning().reserved.has(r.pid) || studyLearning().heldTexts.has(cleanPhrase(txt(r))) ? 'Your personal label here is held out of automatic learning.' : 'Fieldnotes learns recurring item phrases from your Convergent reviews on this device.'}</p><div class="bar"><button class="btn p" id="hsv">Save my category</button><button class="btn" id="cl">Close</button></div>`,
   );
   if ($('#teachSave')) $('#teachSave').onclick = () => saveTeaching(r);
   $('#cl').onclick = closeM;
@@ -2018,9 +2029,12 @@ function openEntry(id) {
       H = hum();
     if (v) H[id] = { relation: v, note: $('#hn').value.trim().slice(0, 200) };
     else delete H[id];
+    saveEvidenceReviews(r);
     save();
     closeM();
     refreshAfter();
+    if (v && S.autoPhrases !== false)
+      toast('Review saved · ' + studyLearning().active + ' active learned phrases in this study.');
   };
   if ($('#exb')) $('#exb').onclick = () => explain(id);
   bindUs(id);
@@ -2657,11 +2671,13 @@ async function saveFile(name, data) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(
     new Blob([data], {
-      type: name.endsWith('.json')
-        ? 'application/json'
-        : name.endsWith('.csv')
-          ? 'text/csv;charset=utf-8'
-          : 'text/markdown;charset=utf-8',
+      type: name.endsWith('.jsonl')
+        ? 'application/x-ndjson;charset=utf-8'
+        : name.endsWith('.json')
+          ? 'application/json'
+          : name.endsWith('.csv')
+            ? 'text/csv;charset=utf-8'
+            : 'text/markdown;charset=utf-8',
     }),
   );
   a.download = name;
@@ -2735,6 +2751,7 @@ function drawSample() {
       .slice(0, n)
       .map((r) => r.id);
   v.ids = shuf(ids, R);
+  v.learnConsensus = false;
   v.A = {};
   v.B = {};
   v.adj = {};
@@ -2881,6 +2898,7 @@ function importCoder(w, tb, fname) {
     }
     m[id] = c;
   });
+  for (const id of v.ids) if (v[w][id] !== m[id]) delete v.adj[id];
   v[w] = m;
   save();
   render();
@@ -3078,7 +3096,7 @@ V.validation = function () {
   const p = v.pause
     ? `<div class="warn">${esc(v.pause.msg || 'Run interrupted.')} Completed labels are kept.</div>`
     : '';
-  return `<h1>Validation</h1><p class="sub">Use independent human coding to measure how well the model works for this study. Draw the sample before reviewing entries to keep it out of correction examples.</p>${staleNote()}
+  return `<h1>Validation</h1><p class="sub">Use independent human coding to measure how well the model works for this study. Draw the sample before reviewing entries to keep it out of correction examples. ${v.learnConsensus && S.autoPhrases !== false ? 'Agreed labels guide local phrase checks for other participants only.' : 'The sample is held out of automatic phrase learning.'}</p>${staleNote()}
 <div class="card"><h2>1. Draw a sample</h2><div class="bar"><label class="note">Items <input type="number" min="1" max="${elig}" value="${v.n}" data-in="vn" style="width:80px"></label><label class="note">Random seed <input type="number" value="${v.seed}" data-in="vseed" style="width:100px"></label><label class="chk"><input type="checkbox" data-in="vstrat"${v.strat ? ' checked' : ''}>Stratify by wave</label><button class="btn p" data-act="vdraw" ${elig ? '' : 'disabled'}>${v.ids.length ? 'Draw again' : 'Draw sample'}</button></div>
 <p class="note">${elig} entries have comments and usable scores. ${v.ids.length ? `Current sample: ${v.ids.length} ${v.ids.length === 1 ? 'entry' : 'entries'}, drawn ${dstr(v.at)} with seed ${v.drawn ? v.drawn.seed : '?'}. Drawing again clears coder files, adjudication and repeat runs.` : 'The same seed gives the same sample, so you can report it.'}</p></div>
 ${
@@ -3129,6 +3147,19 @@ function validateStudy(s) {
   };
   const id = (x) => typeof x === 'string' && /^[a-zA-Z0-9_-]+$/.test(x) && !(x in Object.prototype);
   check(typeof s.name === 'string' && new Set(s.rows.map((r) => r.id)).size === s.rows.length);
+  if (s.languageReviews)
+    for (const v of Object.values(s.languageReviews))
+      check(typeof v === 'string' && /^[a-z]{3}$/.test(v) && !(v in Object.prototype));
+  if (s.itemReviews)
+    for (const o of Object.values(s.itemReviews))
+      check(o && typeof o === 'object' && Object.values(o).every((x) => Object.hasOwn(itemVerdicts, x)));
+  if (s.disabledPhrases !== undefined)
+    check(
+      Array.isArray(s.disabledPhrases) &&
+        s.disabledPhrases.every((k) => typeof k === 'string' && k.length < 1500),
+    );
+  if (s.val?.learnConsensus !== undefined) check(typeof s.val.learnConsensus === 'boolean');
+  if (s.autoPhrases !== undefined) check(typeof s.autoPhrases === 'boolean');
   for (const q of s.qs) check(id(q.id) && Number.isFinite(q.min) && Number.isFinite(q.max));
   for (const q of s.qs)
     if (q.localCheck != null)

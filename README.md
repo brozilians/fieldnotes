@@ -105,7 +105,11 @@ The app checks file size and GGUF format. For reproducibility, verify downloaded
 
 ## Local sentiment and study phrases
 
-Open **Sentiment & phrases** to run a standalone English text check in the browser. No model or online service is involved. Choose one question at a time. For opinions, specify whether high scores are positive or negative. Restrict the analysis to clauses that contain one of your topic terms unless the whole comment refers to this question. For behaviour and frequency items, prefer phrases about the construct itself.
+Open **Sentiment & phrases → Whole comment** to compare each comment with the combined direction of valid questionnaire answers. This runs locally without a language model download. Check the automatic directions in **Review setup** or **Study setup**. The app uses English endpoint meanings, scoring notes and question wording. It cannot reliably infer every construct, especially behaviour, frequency or reverse coding. The setup CSV supports an optional `sentiment_direction` column with `auto`, `positive`, `negative` or `none`.
+
+Each included score with a known direction is rescaled to 0–100 using its stated range. Adverse items are reversed. The average gives equal weight to available items. Values in the lower and upper thirds suggest negative and positive tone respectively. The middle third includes the two boundaries. A mixed, weak or absent tone or a middle score remains inconclusive. The average is a screening aid, not a validated scale. Opposing answers can cancel out. Review coverage and item-level evidence before interpreting a mismatch.
+
+**By question** uses matched clauses and learned phrases independently of this whole-comment check. For opinions, specify whether high scores are positive or negative. Restrict the analysis to clauses that contain one of your topic terms unless the whole comment refers to this question. For behaviour and frequency items, prefer phrases about the construct itself.
 
 The local tool uses 7,209 English word weights drawn from the [VADER lexicon](https://github.com/cjhutto/vaderSentiment/tree/44fc044cd877310ee8278a0eadf34bcd50d41d06), with its MIT notice embedded in the word file. Cite Hutto and Gilbert (2014), [VADER](https://doi.org/10.1609/icwsm.v8i1.14550), when reporting use of these weights. The Fieldnotes method is a custom heuristic. It is not the complete VADER algorithm and its thresholds have not been calibrated for your questionnaire.
 
@@ -119,3 +123,21 @@ Open an entry and choose **Teach a phrase** to save an item-specific rule. Use s
 2. In Mixed methods, choose **Set up item-by-item comparison** and enter both meanings of every recorded scale. Blind review interprets each question independently. A clear match can coexist with an unmentioned item. A clear contradiction alongside a match yields Mixed.
 3. Save your overall category and a concise reason on development entries. Your category takes precedence in Results. For joint review, opt into saved examples each run. Fieldnotes ranks eligible examples by shared comment words (80%) and normalized score proximity (20%). It excludes current and validation participants, duplicate wording and comments over 350 characters. Up to three examples with brief notes guide each judgement. This is in-context learning. Model weights stay unchanged.
 4. Use **Recheck** for uncertain, disputed or outdated labels. For a controlled comparison, run **Validation → Compare another run** on the same held-out items. Check per-category recall, agreement with independent human consensus and the actual disagreements. Avoid tuning on that sample. If it informs changes, evaluate again on fresh cases.
+
+
+## Automatic learning
+
+Learning is enabled for each study by default. Saving or revising human decisions refreshes the local rules without changing earlier AI results or model weights. **Learned phrases** shows active, pending, conflicting and disabled rules. The rules are regenerated from the current study on demand. They are never automatically pooled between studies. A JSON backup preserves the reviews, manual settings and disabled rules.
+
+- Fieldnotes uses the study wording, topic terms and a small set of English synonyms to connect clauses to questions. A tie or missing topic is skipped for multi-item studies. Screened phrases of two to seven words can become rules. The method is exploratory and may associate a phrase with the wrong construct.
+- Convergent human judgements supply candidate score bands. Item-level support takes priority over an overall label. Item contradictions veto matching phrases. Unmentioned or uncertain item reviews are skipped. A single-question Divergent label can also veto a phrase. AI predictions alone never count.
+- A phrase needs a consistent band across at least two participants. The current participant does not count towards that minimum. Manual rules take priority. Review evidence and disable false associations. Correcting a review or changing a scale can change the rules.
+- Validation participants and copies of validation comments stay out of automatic learning by default. You may explicitly allow two-coder consensus for other participants. If enabled, learned phrases are withheld from the validation participants and copies of their comments. Reserve an entirely new sample to evaluate rules trained using consensus. Redrawing a sample turns this option off.
+
+## Language and future training
+
+The app bundles [franc-min 6.2.0](https://github.com/wooorm/franc) with license notices in vendor/language-id.js. The detector estimates language locally. Under 20 letters or a close ranking, the app shows Uncertain. Automatically uncertain text uses the English word list provisionally. Detected non-English text skips English sentiment. You can correct the language and mark individual answers in the entry dialog. A language estimate alone cannot establish meaning or agreement. The phrase learner and automatic directions are designed for English.
+
+**Learned phrases → Export human reviews** creates a local JSONL file of screened comments, scale definitions, scores and explicit human labels. Automatic language estimates and AI classifications are excluded. The export can still contain identifying details. Review permissions and residual identifiers before any reuse. Preserve participant groups, separate repeated templates and exclude reserved cases from training. Study and participant codes are export aids, not anonymisation guarantees. Reimports may change study codes.
+
+A future multilingual classifier should be tested on whole unseen studies and languages of interest. Report per-class precision and recall, macro F1, disagreement patterns and the proportion sent for review. Compare to the current blind and joint methods on the same independent data. No fine-tuning, uploads or pooling occurs during export.

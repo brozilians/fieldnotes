@@ -1,7 +1,7 @@
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict');
-const src = ['vendor/sentiment-words.js', 'language.js', 'fieldnotes.js']
+const src = ['vendor/sentiment-words.js', 'vendor/language-id.js', 'language.js', 'fieldnotes.js']
   .map((x) => fs.readFileSync(require('node:path').join(__dirname, '..', x), 'utf8'))
   .join('\n');
 const startup = src.lastIndexOf('render();\nfindModels();');
@@ -74,7 +74,70 @@ const pool=examplePool([S.rows[0]]);
 assert.deepEqual(pool.map(r=>r.id),['t1','t2','t6']);
 assert.ok(bestExamples(pool,S.rows[0]).length<=3);
 document.querySelector('#ex').checked=false;
-assert.ok(V.sentiment().includes('Evidence for'));
+assert.ok(V.sentiment().includes('Overall sentiment'));assert.ok(localItems().includes('Evidence for'));
+const beforeAuto=clone(S);
+const mkStudy=(qs,rows)=>{S={id:'verify-auto',qs,rows,res:{},hum:{}};resetLearning()};
+const benefit={id:'benefit',label:'Satisfaction',min:1,max:5,low:'Very dissatisfied',high:'Very satisfied'};
+const burden={id:'burden',label:'Pressure',min:0,max:10,low:'No pressure',high:'Severe pressure'};
+const neutral={id:'time',label:'Daily activity',min:1,max:5};
+const checkTone=(text,ans)=>overallCheck({text,ans});
+mkStudy([benefit,burden,neutral],[]);
+assert.equal(inferDirection(benefit).direction,'positive');assert.equal(inferDirection(burden).direction,'negative');assert.equal(inferDirection(neutral).direction,'none');
+assert.equal(inferDirection({...benefit,low:'Strongly agree',high:'Strongly disagree'}).direction,'negative');
+assert.equal(inferDirection({...neutral,def:'Higher scores mean more difficulty.'}).direction,'negative');
+assert.equal(inferDirection({...neutral,label:'I was not satisfied.'}).direction,'negative');
+assert.equal(inferDirection({...benefit,localCheck:{direction:'none'}}).direction,'none');
+let c1=checkTone('Everything was absolutely wonderful',{benefit:5,burden:0,time:1});assert.equal(c1.items.length,2);assert.equal(c1.avg,1);assert.equal(c1.verdict,'supports');
+assert.equal(checkTone('The service was awful',{benefit:5,burden:0}).verdict,'contradicts');
+assert.equal(checkTone('I felt awful',{benefit:1,burden:10}).verdict,'supports');
+assert.equal(checkTone('Excellent',{benefit:1,burden:0}).verdict,'uncertain');
+assert.equal(checkTone('Good but terrible',{benefit:5}).verdict,'uncertain');
+assert.equal(checkTone('I went to the building.',{benefit:5}).verdict,'uncertain');
+assert.equal(checkTone('Excellent',{benefit:6,burden:null}).verdict,'excluded');
+assert.equal(checkTone('Excellent',{time:5}).verdict,'uncertain');
+assert.equal(checkTone('',{benefit:5}).verdict,'excluded');
+const mt={id:'ml',text:'Eu gostei muito da experiência e voltaria outra vez.',pid:'Private name',ans:{benefit:5}};
+assert.equal(detectedLanguage(mt),'por');assert.equal(overallCheck(mt).verdict,'uncertain');
+assert.equal(detectedLanguage({...mt,text:'Le service était excellent et le personnel très aimable.'}),'fra');
+assert.equal(detectedLanguage({...mt,text:'This was a great experience and I enjoyed it very much.'}),'eng');
+assert.equal(detectedLanguage({...mt,text:'Okay'}),'und');
+S.rows=[mt,{...mt,pid:'Another',id:'ml2',text:'I had a wonderful experience here, please email test@example.org'}];
+S.res={ml2:{relation:'convergent'}};save();assert.equal(trainingRecords().length,0);
+S.languageReviews={ml:'por'};S.itemReviews={ml2:{benefit:'supports'}};save();
+const labeled=trainingRecords();assert.equal(labeled.length,2);assert.equal(labeled[1].category_human,null);
+assert.equal(labeled[1].items[0].human_relation,'supports');assert.equal(labeled[0].language_human,'por');
+assert.ok(!JSON.stringify(labeled).includes('Private name'));assert.ok(!JSON.stringify(labeled).includes('test@example.org'));
+assert.ok(reviewedEvidencePanel(mt).includes('Comment language'));
+const proto={id:'a',label:'Original ideas',min:1,max:5};
+const cases=['a','b','c','d'].map((pid,i)=>({pid,id:'auto'+i,text:'Few novel ideas. Session '+pid,ans:{a:i===2?5:1,burden:7}}));
+mkStudy([proto,burden],cases);
+const rate=(i,v='convergent')=>{S.hum[cases[i].id]={relation:v};save()};
+const patterns=()=>studyLearning().patterns;
+S.res.auto0={relation:'convergent'};assert.equal(patterns().length,0);
+rate(0);assert.ok(patterns().some(x=>x.status==='Pending'));assert.equal(studyLearning().active,0);
+rate(1);assert.ok(studyLearning().active>0);
+assert.ok(patterns().every(x=>x.q.id==='a'));assert.equal(languageCheck(proto,cases[2]).verdict,'contradicts');
+assert.equal(languageCheck(proto,cases[3]).verdict,'supports');assert.equal(languageCheck(proto,cases[3]).why,'Learned phrase');
+assert.notEqual(languageCheck(proto,cases[0]).why,'Learned phrase');
+const ruleKey=patterns().find(x=>x.status==='Active').key;
+S.disabledPhrases=[ruleKey];save();assert.equal(studyLearning().active,0);S.disabledPhrases=[];save();
+S.autoPhrases=false;save();assert.equal(patterns().length,0);S.autoPhrases=true;save();
+rate(2);assert.equal(studyLearning().active,0);assert.ok(patterns().some(x=>x.status==='Conflicting'));
+rate(2,'mixed');assert.ok(studyLearning().active>0);
+S.val={ids:['auto1']};save();assert.equal(studyLearning().active,0);assert.equal(studyLearning().held,1);
+S.val={ids:['auto0','auto1'],A:{auto0:'convergent',auto1:'convergent'},B:{auto0:'convergent',auto1:'mixed'},adj:{},learnConsensus:true};save();
+assert.equal(studyLearning().active,0);
+S.val.adj.auto1='convergent';save();assert.ok(studyLearning().active>0);
+assert.equal(languageCheck(proto,cases[3]).why,'Learned phrase');
+assert.notEqual(languageCheck(proto,{...cases[3],pid:'a'}).why,'Learned phrase');
+assert.notEqual(languageCheck(proto,{...cases[0],pid:'new'}).why,'Learned phrase');
+S.val.ids=[];cases[1].pid='a';save();assert.equal(studyLearning().active,0);
+cases[1].pid='b';delete S.hum.auto1;save();assert.equal(studyLearning().active,0);
+rate(1);S.itemReviews={auto0:{a:'contradicts'}};save();assert.equal(studyLearning().active,0);
+S.itemReviews={auto0:{a:'supports'}};rate(0,'mixed');assert.ok(studyLearning().active>0);
+S.itemReviews={};rate(0);proto.localCheck={maximum:'few novel ideas'};save();assert.equal(languageCheck(proto,cases[3]).why,'Study phrase');assert.equal(languageCheck(proto,cases[3]).verdict,'contradicts');
+const backup=clone(S);mkStudy([benefit],[]);assert.equal(studyLearning().active,0);S=backup;resetLearning();assert.ok(studyLearning().active>0);S=beforeAuto;S.qs=[qLocal];resetLearning();
+
 assert.ok(localOverview(S.rows[0]).includes('Local evidence'));
 assert.ok(exampleSwitch().includes('saved categories'));
 assert.equal(MODELS.instruct.bytes,2497281120);
@@ -118,7 +181,7 @@ S.analysis='joint';assert.ok(!useBlind());assert.ok(instructions([]).includes('V
 const copy=clone(S);copy.rows[0].ans.q='<img>';assert.throws(()=>validateStudy(copy));
 S.rows=[];S.res={};importSetup(parseTable('variable_id,question_wording,min,max,low_anchor,high_anchor,compare,response_type\nA,Timing,0,10,Early,Late,yes,numeric\nB,Age,0,90,Young,Old,no,numeric\nT,Comments,,,,,,text'));
 assert.equal(fields().length,1);assert.equal(fields()[0].low,'Early');assert.equal(fields()[0].min,0);assert.equal(S.text.label,'Comments');
-console.log('PASS: sentiment, phrase evidence, feedback selection, sample, screen, blind inference isolation, score mapping, exclusions, reuse, charts, validation, kappa, reports, exports, backup roundtrip, joint prompt and setup import')
+console.log('PASS: language identification, training export, automatic study rules, participant holdout, overall tone, sentiment, phrase evidence, feedback selection, sample, screen, blind inference isolation, score mapping, exclusions, reuse, charts, validation, kappa, reports, exports, backup roundtrip, joint prompt and setup import')
 })()`,
   ctx,
 ).catch((e) => {

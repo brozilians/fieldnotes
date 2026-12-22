@@ -1097,3 +1097,47 @@ summary {
     gap: 4px;
   }
 }
+
+.reviewTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 20px;
+}
+.reviewTabs .btn {
+  border-radius: 8px;
+  font-size: 14px;
+}
+.reviewTabs .btn[aria-pressed='true'] {
+  background: var(--gp);
+  color: var(--g);
+  border-color: var(--g);
+}
+.directionSummary {
+  background: var(--sub);
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin: 14px 0;
+}
+.directionSummary summary {
+  font-weight: 600;
+}
+.directionField {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.directionField select {
+  max-width: 100%;
+  font-size: 14px;
+  padding: 8px;
+  min-width: 0;
+}
+.directionSummary td {
+  white-space: normal;
+  min-width: 120px;
+}
+.directionSummary td:last-child {
+  min-width: 235px;
+}
