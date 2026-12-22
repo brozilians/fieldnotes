@@ -107,7 +107,7 @@ function specialistSources() {
 function agreedRows(s) {
   const v = s.val,
     ids = new Set(v?.ids || []);
-  return s.rows.filter((r) => ids.has(r.id) && CATN.includes(v.A?.[r.id]) && v.A[r.id] === v.B?.[r.id]);
+  return s.rows.filter((r) => ids.has(r.id) && !v.aiViews?.A?.[r.id] && !v.aiViews?.B?.[r.id] && CATN.includes(v.A?.[r.id]) && v.A[r.id] === v.B?.[r.id]);
 }
 function agreementSources() {
   return Object.values(DB.studies).filter((s) => DB.agreementSources?.includes(s.id));
@@ -129,7 +129,7 @@ function agreementControl(s, i) {
   return `<label class="chk"><input type="checkbox" ${DB.agreementSources?.includes(s.id) ? 'checked' : ''} onchange="agreementSelect(${i},this.checked)" ${specialistRun ? 'disabled' : ''}>${esc(s.name)} · ${n} agreed of ${s.val?.ids?.length || 0} sampled</label>`;
 }
 function agreementIntro() {
-  return `<div class="card" style="margin-top:14px"><h2>Learn from matching reviews</h2><p>Allow this study’s matching decisions to teach the multilingual reviewer. Disagreements and adjudicated differences stay out. Changes apply on the next run.</p>${agreementControl(S, Object.values(DB.studies).indexOf(S))}<button class="btn" onclick="view='specialist';render();openLearning()">See model progress</button></div>`;
+  return `<div class="card" style="margin-top:14px"><h2>Learn from matching reviews</h2><p>Allow this study’s matching decisions to teach the multilingual reviewer. Disagreements and entries where either coder opened AI guidance stay out. Changes apply on the next run.</p>${agreementControl(S, Object.values(DB.studies).indexOf(S))}<button class="btn" onclick="view='specialist';render();openLearning()">See model progress</button></div>`;
 }
 function groupAgreements(s) {
   const byId = new Map(
@@ -270,7 +270,7 @@ function progressPanel() {
     ? `<p><b>${changePoints(after - before, matched)}</b> on ${matched} comparable responses · ${matchRate(before, matched)} previously → ${matchRate(after, matched)} now.</p>`
     : '<p>Check again after adding training reviews to compare the same responses over time.</p>';
   return `<section class="card" id="progressPanel" style="margin-top:12px"><h2>Model progress</h2>
- <p>Choose studies once. When both coders select the same category, Fieldnotes uses it on the next multilingual run. Only include studies you can combine.</p>
+ <p>Choose studies once. When both coders agree without opening AI guidance, Fieldnotes uses it on the next multilingual run. Only include studies you can combine.</p>
  ${Object.values(DB.studies).map(agreementControl).join('')}
  <p><b>${n} matching reviews</b> across ${selected.length} selected studies</p>
  <div class="bar"><button class="btn p" onclick="runSpecialist(true,true)" ${specialistRun || !n ? 'disabled' : ''}>Check progress</button>${specialistRun ? '<button class="btn" onclick="specialistReset();render()">Stop</button>' : ''}</div>

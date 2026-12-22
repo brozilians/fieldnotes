@@ -144,7 +144,7 @@ A future multilingual classifier should be tested on whole unseen studies and la
 
 ## Coder review
 
-Open Coder review before or after Mixed methods. Choose Coder A or B and open any entry directly, or draw a random sample before choosing entries. Both coders use the same set. Exchange separate blank sheets and the codebook securely. The interface hides model labels and the other coder’s decisions during entry. Roles share a browser profile and are not separate accounts. Showing optional English sentiment records exposure per role and response in the validation report. Reviewing all entries reserves every participant in that sample from automatic model training.
+Open Coder review before or after Mixed methods. Choose Coder A or B and open any entry directly, or draw a random sample before choosing entries. Both coders use the same set. Exchange separate blank sheets and the codebook securely. Questions and scores sit beside the comment on wide screens. The other coder’s decisions stay hidden. Show AI guidance reveals saved model results for this entry only, without sending data or changing the coder’s choice. For independent coding, leave it closed. Opening guidance is recorded by role in the report and item CSV. Assisted entries count in agreement statistics and stay out of automatic coder learning. Roles share a browser profile and are not separate accounts. Showing optional English sentiment records exposure per role and response in the validation report. Reviewing all entries reserves every participant in that sample from automatic model training.
 
 ## Experimental multilingual review
 

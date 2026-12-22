@@ -1141,23 +1141,44 @@ summary {
 .directionSummary td:last-child {
   min-width: 235px;
 }
-.coderAnswer,.coderChoice{display:flex;gap:12px;align-items:center;padding:10px 12px;margin:6px 0;border:1px solid var(--line);border-radius:9px}
-.coderAnswer{justify-content:space-between}
-.coderChoice{cursor:pointer}
-.coderChoice:has(:checked){background:var(--gp);border-color:var(--g)}
-.coderChoice input{width:auto;accent-color:var(--g)}
-.coderChoice small,.coderAnswer small{line-height:1.45;color:var(--mut)}
-dialog:has(.responsePanel){width:min(850px,95vw);max-width:95vw}
-.responsePanel{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(180px,1fr);gap:14px;margin:16px 0}
-.responsePanel section{padding:16px;background:var(--sub);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
-.responsePanel section:only-child{grid-column:1/-1}
-.responsePanel .toneAside{background:var(--gp)}
-.responsePanel h3{margin:0 0 8px}
-.responsePanel p{line-height:1.55;margin:6px 0}
-.coderAnswer strong{min-width:64px;max-width:40%;text-align:right;color:var(--g)}
-.coderAnswer small{font-weight:400;color:var(--ink);opacity:.8}
-.coderAnswer{overflow-wrap:anywhere}
-@media(max-width:620px){.responsePanel{grid-template-columns:1fr}}
+dialog:has(.responsePanel){width:min(1080px,95vw);max-width:95vw;padding:18px 22px;max-height:94dvh}
+.responsePanel{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;margin:12px 0;align-items:start}
+.responsePanel section{min-width:0;padding:14px 16px;background:var(--sub);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere;max-height:44vh;overflow:auto}
+.responsePanel .reviewScores{grid-area:1/1;background:var(--card)}
+.responsePanel .reviewComment{grid-area:1/2}
+.responsePanel .toneAside{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;font-size:13px;color:var(--g)}
+.responsePanel h3{margin:0 0 6px;font-size:15px}
+.responsePanel p{line-height:1.5;margin:4px 0}
+.coderAnswer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;font-size:14px;line-height:1.3}
+.coderAnswer+.coderAnswer{border-top:1px solid var(--line)}
+.coderAnswer strong{min-width:48px;max-width:40%;text-align:right;color:var(--g);font-size:16px}
+.coderAnswer small{font-weight:400;color:var(--mut);font-size:12px}
+.coderWorkspace .btn,.coderWorkspace select{font-size:13px;padding:7px 10px}
+.coderWorkspace>.bar:first-child .btn,.coderFooter>.bar{margin-left:auto}
+.coderWorkspace>.bar:first-child span,.coderTools small{font-size:12px;color:var(--mut)}
+.coderWorkspace .jumpCoder{margin:6px 0}
+.coderWorkspace summary{font-size:13px;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.coderWorkspace details{margin:8px 0;overflow-wrap:anywhere}
+.coderTools{margin:8px 0}
+.coderTools .chk{font-size:13px;cursor:pointer}
+.coderDecision{min-width:0;border:0;padding:0;margin:12px 0 8px}
+.coderDecision legend{padding:0;margin-bottom:8px;font-size:15px;font-weight:650}
+.decisionGrid,.coderModels{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.coderChoice{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 6px;border:1px solid var(--line);border-radius:9px;cursor:pointer;font-size:14px}
+.coderChoice:has(:checked){background:var(--gp);border-color:var(--g);color:var(--g)}
+.coderChoice input{width:auto;margin:0;accent-color:var(--g)}
+.coderModels{grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.coderModels section{padding:12px;background:var(--sub);border-radius:10px;font-size:14px;overflow-wrap:anywhere;min-width:0}
+.coderModels p,.coderFooter p{margin:6px 0}
+@media(max-width:760px){
+ dialog:has(.responsePanel){padding:14px}
+ .responsePanel{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+ .responsePanel section{padding:12px;max-height:none}
+ .decisionGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .coderChoice{font-size:13px}
+ .coderFooter>.bar{margin-left:0;gap:6px}
+}
+
 #progressPanel {scroll-margin-top:16px}
 #progressPanel .historyLine{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0;font-size:14px}
 #progressPanel .historyLine progress{width:min(180px,100%);accent-color:var(--g)}

@@ -231,7 +231,7 @@ function studyLearning() {
   localModel = out;
   const blocked = new Set(S.disabledPhrases || []);
   for (const r of S.rows) {
-    const agreed = useConsensus && valIds.has(r.id) && S.val.A && S.val.B ? cons(r.id) : '';
+    const agreed = useConsensus && valIds.has(r.id) && !S.val.aiViews?.A?.[r.id] && !S.val.aiViews?.B?.[r.id] && S.val.A && S.val.B ? cons(r.id) : '';
     const rel = agreed || S.hum?.[r.id]?.relation;
     const specific = S.itemReviews?.[r.id];
     if ((!rel && !specific) || !txt(r)) continue;

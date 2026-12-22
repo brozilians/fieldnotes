@@ -38,6 +38,7 @@ DB.studies={a,b};DB.agreementSources=['A','B'];
 a.val.B[0]='mixed';a.val.adj[0]='convergent';delete a.val.A[1];delete a.val.B[2];
 assert.equal(agreedRows(a).length,13);
 a.val.B[0]='convergent';assert.equal(agreedRows(a).length,14);
+a.val.aiViews={A:{0:true},B:{3:true}};assert.equal(agreedRows(a).length,12);delete a.val.aiViews;
 a.val.B[0]='mixed';
 b.rows[0].pid=a.rows[4].pid;b.rows[1].text=a.rows[5].text;
 const groups=agreementSources().map(groupAgreements),pool=groups.flat();

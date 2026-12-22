@@ -2849,9 +2849,24 @@ function answerSummary(r){
 function responsePanel(r,show=false){
  const t=show?commentTone(r,fragmentsOf(txt(r))):null;
  const words=t?[...new Set(t.hits.map(h=>h.word))].slice(0,5):[];
- return `<div class="responsePanel"><section><h3>${esc(S.text?.label||'Participant comment')}</h3><p style="white-space:pre-wrap">${esc(txt(r)||'No comment recorded')}</p></section>
- ${t?`<section class="toneAside"><div class="eyebrow">Comment tone</div><h3>${esc(t.tone)}</h3><p class="note">${words.length?'Words detected · '+esc(words.join(', ')):'No reliable English tone cues.'}</p><small>English word check only. Tone alone cannot establish agreement.</small></section>`:''}</div>
- <h3>Questions and answers</h3>${answerSummary(r)}`;
+ return `<div class="responsePanel"><section class="reviewComment"><h3>${esc(S.text?.label||'Participant comment')}</h3><p style="white-space:pre-wrap">${esc(txt(r)||'No comment recorded')}</p>
+ ${t?`<div class="toneAside"><b>Comment tone · ${esc(t.tone)}</b><p class="note">${words.length?'Words detected · '+esc(words.join(', ')):'No reliable English tone cues.'} English word check only. Tone alone cannot establish agreement.</p></div>`:''}</section>
+ <section class="reviewScores"><h3>Questions and answers</h3>${answerSummary(r)}</section></div>`;
+}
+function coderGuidance(r){
+ const a=S.res[r.id];
+ if(!a)return '<p class="note">No saved model review for this entry. Run Mixed methods to see model suggestions here. You can still use the local checks below.</p>';
+ const settings=reviewSettings();
+ return '<div class="coderModels">'+[a,...alternatives(a),...(a.second?[a.second]:[])].map(x=>{
+ const warning=settingsIssue(x,settings);
+ return `<section><b>${esc(modelName(x))}</b> <span class="tag ${esc(x.relation)}">${esc(REL[x.relation])}</span> <small>${x.confidence?esc(x.confidence)+' confidence':'Confidence not rated'}</small>
+ ${warning?'<p class="warn">'+esc(warning)+'. Interpret with care.</p>':''}
+ ${x.why?'<p>'+esc(x.why)+'</p>':''}${x.quote?'<q>'+esc(x.quote)+'</q>':''}
+ ${x.evidence?.length?'<details><summary>Evidence by question</summary>'+evidenceTable(x)+'</details>':''}</section>`;
+ }).join('')+'</div>';
+}
+function recordCoderAid(v,w,id,key){
+ v[key]||={A:{},B:{}};v[key][w][id]=true;save();
 }
 let coderBrowse={study:null};
 function coderBrowserState(){
@@ -2933,7 +2948,7 @@ async function addAllCoderRows(){
 function coderHome(){
  const err=chk();if(err)return err;
  const v=VK(),n=S.rows.filter(r=>txt(r)&&canJudge(r)).length;
- return `<h1>Coder review</h1><p class="sub">Choose your coder role, then open any entry. AI suggestions and the other coder’s judgments stay hidden.</p>
+ return `<h1>Coder review</h1><p class="sub">Choose your coder role, then open any entry. AI guidance is optional. The other coder’s judgments stay hidden.</p>
  ${coderBrowser()}
  <div class="card" style="margin-top:14px"><h2>Shared review set</h2>
  <p class="note">${v.ids.length} of ${n} eligible entries included. Selecting a new entry adds it for both coders. The list above always lets you browse the full study.</p>
@@ -2962,24 +2977,36 @@ function coderStep(w,index,showTone=false){
  const current=participants.find(p=>p.id===r.pid);
  const jump=p=>p.rows.map(x=>`<option value="${sample.get(x.id)}" ${x.id===id?'selected':''}>${esc([x.wave,x.date,vid(x.id)].filter(Boolean).join(' · '))} · ${answers[x.id]?'Reviewed':'Pending'}</option>`).join('');
 
- modal(`<div class="bar"><b>Coder ${w} · ${vid(id)}</b><span>${done} of ${ids.length} reviewed</span><button class="btn" onclick="closeM();render()">Back to entries</button></div>
- <progress style="width:100%" value="${done}" max="${ids.length}"></progress>
+ modal(`<div class="coderWorkspace"><div class="bar"><b>Coder ${w} · ${vid(id)}</b><span>${done} of ${ids.length} reviewed</span><button class="btn" onclick="closeM();render()">Back to entries</button></div>
  <div class="bar jumpCoder"><label>Participant<select id="coderPerson">${participants.map((p,j)=>`<option value="${j}" ${p.id===r.pid?'selected':''}>${esc(p.id)}${p.name!==p.id?' · '+esc(p.name):''} · ${p.rows.filter(x=>answers[x.id]).length}/${p.rows.length}</option>`).join('')}</select></label><label>Entry<select id="coderEntry">${jump(current)}</select></label></div>
- <label class="chk"><input type="checkbox" id="showTone"  ${showTone?'checked':''}>Show sentiment beside the comment</label>
- <small>Leave off for an unaided review. Use is recorded in the validation report.</small>
  <div id="coderResponse">${responsePanel(r,showTone)}</div>
- <details><summary>Read the study instructions</summary><p style="white-space:pre-wrap">${esc(cbMd())}</p></details>
- <h3>How does the comment fit the answers?</h3>
- ${CATN.map(k=>`<label class="coderChoice"><input type="radio" name="coderChoice" value="${k}" ${answers[id]===k?'checked':''}><span><b>${esc(REL[k])}</b><br><small>${esc(book.cats[k].def)}</small></span></label>`).join('')}
+ <div class="bar coderTools"><label class="chk"><input type="checkbox" id="showTone" ${showTone?'checked':''}>Sentiment &amp; local checks</label>
+ ${S.res[id]?'<button type="button" class="btn" aria-expanded="false" aria-controls="coderAI" id="showCoderAI">Show AI guidance</button><small>Recorded as assisted · excluded from automatic learning</small>':'<small>No AI review yet · Run Mixed methods for model guidance.</small>'}
+ </div>
+ <div id="coderAI" hidden></div>
+ <div id="coderLocal">${showTone?localOverview(r):''}</div>
+ <details><summary>Study instructions and category definitions</summary><p style="white-space:pre-wrap">${esc(cbMd())}</p></details>
+ <fieldset class="coderDecision"><legend>How does the comment fit the answers?</legend><div class="decisionGrid">
+ ${CATN.map(k=>`<label class="coderChoice" title="${esc(book.cats[k].def)}"><input type="radio" name="coderChoice" value="${k}" ${answers[id]===k?'checked':''}><b>${esc(REL[k])}</b></label>`).join('')}
+ </div></fieldset>
+ <div class="bar coderFooter">
  <p class="note" id="coderSaved" role="status">${memOnly?'Session only. Export the study before closing this tab.':'Each choice saves in this browser.'}</p>
- <div class="bar"><button class="btn" id="coderPrev" ${!i?'disabled':''}>Back</button><button class="btn" id="coderSkip">Skip for now</button><button class="btn p" id="coderNext" ${!answers[id]?'disabled':''}>${done===ids.length?'Finish':'Next response'}</button></div>`);
+ <div class="bar"><button class="btn" id="coderPrev" ${!i?'disabled':''}>Back</button><button class="btn" id="coderSkip">Skip for now</button><button class="btn p" id="coderNext" ${!answers[id]?'disabled':''}>${done===ids.length?'Finish':'Next response'}</button></div></div></div>`);
  $('#coderPerson').onchange=e=>{const p=participants[+e.target.value];coderStep(w,sample.get((p.rows.find(x=>!answers[x.id])||p.rows[0]).id),showTone)};
  $('#coderEntry').onchange=e=>coderStep(w,+e.target.value,showTone);
- function logTone(){
- v.toneViews||={A:{},B:{}};v.toneViews[w][id]=true;save();
- }
- if(showTone)logTone();
- $('#showTone').onchange=e=>{showTone=e.target.checked;if(showTone)logTone();$('#coderResponse').innerHTML=responsePanel(r,showTone)};
+ if(showTone)recordCoderAid(v,w,id,'toneViews');
+ $('#showTone').onchange=e=>{
+ showTone=e.target.checked;if(showTone)recordCoderAid(v,w,id,'toneViews');
+ $('#coderResponse').innerHTML=responsePanel(r,showTone);
+ $('#coderLocal').innerHTML=showTone?localOverview(r):'';
+ };
+ if(S.res[id])$('#showCoderAI').onclick=e=>{
+ const panel=$('#coderAI'),show=panel.hidden;
+ panel.hidden=!show;e.currentTarget.setAttribute('aria-expanded',String(show));
+ e.currentTarget.textContent=show?'Hide AI guidance':'Show AI guidance';
+ panel.innerHTML=show?'<p class="note">Saved model suggestions only. Your choice is separate. This assisted entry is recorded and excluded from automatic coder learning.</p>'+coderGuidance(r):'';
+ if(show)recordCoderAid(v,w,id,'aiViews');
+ };
  $('#dlg').scrollTop=0;$('#dlg').onclose=()=>render(true);
  for(const radio of document.querySelectorAll('[name=coderChoice]'))radio.onchange=()=>{
  if(answers[id]!==radio.value)delete v.adj[id];
@@ -3030,6 +3057,7 @@ function drawSample() {
   v.ids = shuf(ids, R);
   v.learnConsensus = false;
   delete v.toneViews;
+  delete v.aiViews;
   v.A = {};
   v.B = {};
   v.adj = {};
@@ -3236,6 +3264,8 @@ async function vItems() {
           'wave',
           'coder_a',
           'coder_b',
+          'coder_a_viewed_ai',
+          'coder_b_viewed_ai',
           'consensus',
           'ai_category',
           'ai_confidence',
@@ -3255,6 +3285,8 @@ async function vItems() {
             r.wave,
             v.A[r.id] || '',
             v.B[r.id] || '',
+            v.aiViews?.A?.[r.id]?'yes':'no',
+            v.aiViews?.B?.[r.id]?'yes':'no',
             cons(r.id),
             a.relation || '',
             a.confidence || '',
@@ -3300,7 +3332,7 @@ function vReport() {
   const tiers = [...new Set(ai.map((r) => modelName(S.res[r.id])))].join(', ') || 'none',
     pvs = [...new Set(ai.map((r) => S.res[r.id].pv).filter(Boolean))].join(', ') || 'not recorded',
     cvs = [...new Set(ai.map((r) => S.res[r.id].cv || 1))].join(', ');
-  return `# Validation report: ${S.name}\n\nGenerated ${dstr(Date.now())}.\n\n## Sample\n\n${sampleDescription(v)}\n\nOptional sentiment was displayed for ${Object.keys(v.toneViews?.A||{}).length} responses for Coder A and ${Object.keys(v.toneViews?.B||{}).length} for Coder B in this app. External review conditions are unknown.\n\n## Model labels under test\n\nModels: ${tiers}. Methods: ${[...new Set(ai.map((r) => S.res[r.id].method || 'Legacy'))].join(', ')}. Codebook version: ${cvs}. Prompt fingerprint: ${pvs}. Identifier screening ${screened() ? 'on' : 'off'}. Model names record the selected build. Check the run log for changes in settings or models.\n\n## Agreement\n\n${T(
+  return `# Validation report: ${S.name}\n\nGenerated ${dstr(Date.now())}.\n\n## Sample\n\n${sampleDescription(v)}\n\nOptional sentiment was displayed for ${Object.keys(v.toneViews?.A||{}).length} responses for Coder A and ${Object.keys(v.toneViews?.B||{}).length} for Coder B in this app. Saved AI guidance was shown for ${Object.keys(v.aiViews?.A||{}).length} entries for Coder A and ${Object.keys(v.aiViews?.B||{}).length} for Coder B. These entries are included in agreement statistics but excluded from automatic coder learning. External review conditions are unknown.\n\n## Model labels under test\n\nModels: ${tiers}. Methods: ${[...new Set(ai.map((r) => S.res[r.id].method || 'Legacy'))].join(', ')}. Codebook version: ${cvs}. Prompt fingerprint: ${pvs}. Identifier screening ${screened() ? 'on' : 'off'}. Model names record the selected build. Check the run log for changes in settings or models.\n\n## Agreement\n\n${T(
     ['Comparison', 'Items', 'Observed agreement', "Cohen's kappa", '95% bootstrap interval'],
     st.map((s) => [
       s.name,
@@ -3380,7 +3412,7 @@ V.validation = function () {
   const p = v.pause
     ? `<div class="warn">${esc(v.pause.msg || 'Run interrupted.')} Completed labels are kept.</div>`
     : '';
-  return `<h1>Validation</h1><div class="bar"><button class="btn p" onclick="view='coders';render()">Open coder review</button>Review responses before or after AI analysis.</div><p class="sub">Use independent human coding to measure how well the model works for this study. Draw the sample before reviewing entries to keep it out of correction examples. ${v.learnConsensus && S.autoPhrases !== false ? 'Agreed labels guide local phrase checks for other participants only.' : 'The sample is held out of automatic phrase learning.'}</p>${staleNote()}
+  return `<h1>Validation</h1><div class="bar"><button class="btn p" onclick="view='coders';render()">Open coder review</button>Review responses before or after AI analysis.</div><p class="sub">${v.ids.some(id=>v.aiViews?.A?.[id]||v.aiViews?.B?.[id])?'Some entries were reviewed with AI guidance. Agreement statistics include them and may overstate independent agreement. Check the validation CSV for affected entries.':'For independent evaluation, leave AI guidance closed.'} Draw the sample before reviewing entries to keep it out of correction examples. ${v.learnConsensus && S.autoPhrases !== false ? 'Agreed labels guide local phrase checks for other participants only.' : 'The sample is held out of automatic phrase learning.'}</p>${staleNote()}
 <div class="card"><h2>1. Draw a sample</h2><div class="bar"><label class="note">Items <input type="number" min="1" max="${elig}" value="${v.n}" data-in="vn" style="width:80px"></label><label class="note">Random seed <input type="number" value="${v.seed}" data-in="vseed" style="width:100px"></label><label class="chk"><input type="checkbox" data-in="vstrat"${v.strat ? ' checked' : ''}>Stratify by wave</label><button class="btn p" data-act="vdraw" ${elig ? '' : 'disabled'}>${v.ids.length ? 'Draw again' : 'Draw sample'}</button></div>
 <p class="note">${elig} entries have comments and usable scores. ${v.ids.length ? `${esc(sampleDescription(v))} Drawing again clears coder files, adjudication and repeat runs.` : 'The same seed gives the same sample, so you can report it.'}</p></div>
 ${
@@ -3442,7 +3474,7 @@ function validateStudy(s) {
       Array.isArray(s.disabledPhrases) &&
         s.disabledPhrases.every((k) => typeof k === 'string' && k.length < 1500),
     );
-  if(s.val?.toneViews)for(const w of ['A','B'])check(typeof s.val.toneViews[w]==='object'&&s.val.toneViews[w]!==null&&Object.keys(s.val.toneViews[w]).every(id));
+  for(const key of ['toneViews','aiViews'])if(s.val?.[key])for(const w of ['A','B'])check(typeof s.val[key][w]==='object'&&s.val[key][w]!==null&&Object.keys(s.val[key][w]).every(id));
   if (s.val?.learnConsensus !== undefined) check(typeof s.val.learnConsensus === 'boolean');
   if (s.autoPhrases !== undefined) check(typeof s.autoPhrases === 'boolean');
   for(const q of s.qs) for(const k of ['lowClaim','highClaim']) if(q[k]!=null) check(typeof q[k]==='string'&&q[k].length<=500);
