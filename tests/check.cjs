@@ -1,7 +1,9 @@
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict');
-const src = fs.readFileSync(require('node:path').join(__dirname, '..', 'fieldnotes.js'), 'utf8');
+const src = ['vendor/sentiment-words.js', 'language.js', 'fieldnotes.js']
+  .map((x) => fs.readFileSync(require('node:path').join(__dirname, '..', x), 'utf8'))
+  .join('\n');
 const startup = src.lastIndexOf('render();\nfindModels();');
 assert.ok(startup > 0, 'Expected application initialization block');
 const fake = {
@@ -42,6 +44,48 @@ vm.runInNewContext(
 (async()=>{
 render=()=>{};toast=()=>{};sampleData();assert.equal(S.rows.length,30);assert.equal(useBlind(),true);assert.ok(V.setup().includes('Meaning at minimum'));
 assert.ok(V.mixed().includes('Blind scale comparison'));assert.ok(V.library().includes('Reuse setup'));
+const orig=clone(S);
+const qLocal={id:'item',label:'Satisfaction',min:1,max:5,localCheck:{direction:'positive',scope:'whole'}};
+const result=(text,v=5,q=qLocal)=>languageCheck(q,{text,ans:{item:v}});
+assert.equal(result('Wonderful service.').verdict,'supports');
+assert.equal(result('I am not satisfied.').verdict,'contradicts');
+assert.equal(result('I am not satisfied.',1).verdict,'supports');
+assert.equal(result('I liked it but hated the wait').verdict,'uncertain');
+assert.equal(result('I moved to a building.').verdict,'uncertain');
+assert.equal(result('good',3).verdict,'uncertain');
+assert.equal(result('excellent',9).verdict,'excluded');
+assert.equal(result('',5).verdict,'excluded');
+qLocal.localCheck={direction:'negative',scope:'topics',topics:'workload'};
+assert.equal(result('Excellent food. My workload is terrible.').verdict,'supports');
+assert.equal(result('The food is horrible.').verdict,'uncertain');
+qLocal.localCheck={minimum:'stopped early, not satisfied',maximum:'kept trying, satisfied'};
+assert.equal(result('I was not satisfied.',1).verdict,'supports');
+assert.equal(result('I never kept trying.').verdict,'uncertain');
+assert.equal(result('I kept trying then stopped early').verdict,'uncertain');
+assert.equal(result('I kept trying').verdict,'supports');
+assert.equal(result('I kept trying',1).verdict,'contradicts');
+S.qs=[qLocal];
+S.rows=['The service was wonderful','The meal was great','The service was dreadful','No sunshine','Different text','The service was wonderful!','Neutral text'].map((text,i)=>({text,ans:{item:i===2?1:5},pid:i===4?'p0':'p'+i,id:'t'+i}));
+S.hum=Object.fromEntries(S.rows.map(r=>[r.id,{relation:'convergent'}]));
+S.val={ids:['t3']};
+assert.deepEqual(examplePool([S.rows[0]]),[]);
+document.querySelector('#ex').checked=true;
+const pool=examplePool([S.rows[0]]);
+assert.deepEqual(pool.map(r=>r.id),['t1','t2','t6']);
+assert.ok(bestExamples(pool,S.rows[0]).length<=3);
+document.querySelector('#ex').checked=false;
+assert.ok(V.sentiment().includes('Evidence for'));
+assert.ok(localOverview(S.rows[0]).includes('Local evidence'));
+assert.ok(exampleSwitch().includes('saved categories'));
+assert.equal(MODELS.instruct.bytes,2497281120);
+const exampleBundle=readPhrases({format:'fieldnotes-phrases-v1',items:[{question:'Satisfaction',maximum:'very pleased'}]});
+assert.equal(exampleBundle[0].index,0);assert.equal(mergePhrases(exampleBundle),1);
+assert.ok(qLocal.localCheck.maximum.includes('very pleased'));
+const priorConfig=JSON.stringify(qLocal.localCheck);
+assert.throws(()=>mergePhrases(readPhrases({format:'fieldnotes-phrases-v1',items:[{question:'Satisfaction',minimum:'very pleased'}]})));
+assert.equal(priorConfig,JSON.stringify(qLocal.localCheck));assert.throws(()=>readPhrases({items:[]}));
+
+S=orig;DB.studies[DB.cur]=S;
 const study=clone(S);validateStudy(study);const q={id:'q',label:'Satisfaction',min:1,max:5,low:'Very dissatisfied',high:'Very satisfied'};
 const ev=(v,p)=>compareEvidence(q,v,p);
 for(const [v,p,want] of [[5,'minimum','contradicts'],[1,'minimum','supports'],[5,'maximum','supports'],[1,'maximum','contradicts'],[3,'maximum','uncertain'],[3,'middle','supports'],[1,'unknown','uncertain']])assert.equal(ev(v,p).verdict,want);
@@ -74,7 +118,7 @@ S.analysis='joint';assert.ok(!useBlind());assert.ok(instructions([]).includes('V
 const copy=clone(S);copy.rows[0].ans.q='<img>';assert.throws(()=>validateStudy(copy));
 S.rows=[];S.res={};importSetup(parseTable('variable_id,question_wording,min,max,low_anchor,high_anchor,compare,response_type\nA,Timing,0,10,Early,Late,yes,numeric\nB,Age,0,90,Young,Old,no,numeric\nT,Comments,,,,,,text'));
 assert.equal(fields().length,1);assert.equal(fields()[0].low,'Early');assert.equal(fields()[0].min,0);assert.equal(S.text.label,'Comments');
-console.log('PASS: sample, screen, blind inference isolation, score mapping, exclusions, reuse, charts, validation, kappa, reports, exports, backup roundtrip, joint prompt and setup import')
+console.log('PASS: sentiment, phrase evidence, feedback selection, sample, screen, blind inference isolation, score mapping, exclusions, reuse, charts, validation, kappa, reports, exports, backup roundtrip, joint prompt and setup import')
 })()`,
   ctx,
 ).catch((e) => {

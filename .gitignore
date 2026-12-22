@@ -24,3 +24,5 @@
 !/worker/wrangler.toml
 !/worker/index.mjs
 !/tests/cloud.mjs
+!/language.js
+!/vendor/sentiment-words.js

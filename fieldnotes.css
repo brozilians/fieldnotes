@@ -1020,3 +1020,80 @@ summary {
 .footnote .aiInfo {
   margin-right: 10px;
 }
+.localForm,
+.localCounts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+.localForm.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.localForm label,
+.localQuestion {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 8px 0;
+}
+.localForm :is(select, input, textarea),
+.localQuestion :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px;
+  font-size: 15px;
+  font-weight: 400;
+}
+.localCounts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.localCounts b {
+  font:
+    600 24px/1.1 Georgia,
+    serif;
+}
+.localCounts .modelOption {
+  padding: 14px 10px 12px 36px;
+}
+.localCounts .modelOption:before {
+  left: 12px;
+}
+.localEvidence,
+.localResults {
+  margin: 18px 0;
+}
+.localResults small,
+.localEvidence td {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.localResults td {
+  vertical-align: top;
+  max-width: 320px;
+}
+.localResults .btn {
+  white-space: normal;
+}
+.localResults small {
+  color: var(--mut);
+}
+.localEvidence summary {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--g);
+}
+@media (max-width: 980px) {
+  .localCounts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .localForm,
+  .localForm.three {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

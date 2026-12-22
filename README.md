@@ -53,6 +53,7 @@ In Mixed methods, select **Private AI**, choose a model, download the linked GGU
 
 | Model | Download | Intended use |
 |---|---:|---|
+| [Qwen3 4B Instruct 2507](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) | 2.50 GB | Instruction-tuned alternative for comparison on the same sample. |
 | [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) | 2.50 GB | Start here for review if you have enough memory. |
 | [Qwen3 1.7B](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) | 1.11 GB | Try on lower-memory machines or as a second opinion. |
 
@@ -80,7 +81,7 @@ The browser runs the quantized model on the CPU. Initial loading and the first l
 
 Blind mode uses fixed rules. It assigns low review confidence to uncertain evidence and mixed or unclear results, and medium otherwise. The model can mistake the direction, miss negation or assign meaning to unrelated text. These flags are qualitative.
 
-**Joint codebook review** reads the scores and comment together. Use it for study-specific definitions, decision rules and examples. It can include up to four previous corrections outside the current run and validation sample. Confidence is model-reported. In testing, joint review sometimes misinterpreted low scores. Verify it against human labels before relying on it. Long inputs beyond the 4,096-token context cause an explicit pause. Shorten setup notes or examples instead of cutting participant text.
+**Joint codebook review** reads the scores and comment together. Use it for study-specific definitions, decision rules and examples. It can include up to three relevant saved categories per entry from outside the current and validation participants. Confidence is model-reported. In testing, joint review sometimes misinterpreted low scores. Verify it against human labels before relying on it. Long inputs beyond the 4,096-token context cause an explicit pause. Shorten setup notes or examples instead of cutting participant text.
 
 ## Validate before interpreting
 
@@ -98,5 +99,23 @@ The app checks file size and GGUF format. For reproducibility, verify downloaded
 
 | File | Expected SHA-256 |
 |---|---|
+| Qwen3-4B-Instruct-2507-Q4_K_M.gguf | 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597 |
 | Qwen3-4B-Q4_K_M.gguf | `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5` |
 | Qwen3-1.7B-Q4_K_M.gguf | `b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897` |
+
+## Local sentiment and study phrases
+
+Open **Sentiment & phrases** to run a standalone English text check in the browser. No model or online service is involved. Choose one question at a time. For opinions, specify whether high scores are positive or negative. Restrict the analysis to clauses that contain one of your topic terms unless the whole comment refers to this question. For behaviour and frequency items, prefer phrases about the construct itself.
+
+The local tool uses 7,209 English word weights drawn from the [VADER lexicon](https://github.com/cjhutto/vaderSentiment/tree/44fc044cd877310ee8278a0eadf34bcd50d41d06), with its MIT notice embedded in the word file. Cite Hutto and Gilbert (2014), [VADER](https://doi.org/10.1609/icwsm.v8i1.14550), when reporting use of these weights. The Fieldnotes method is a custom heuristic. It is not the complete VADER algorithm and its thresholds have not been calibrated for your questionnaire.
+
+The method checks for nearby negation and emphasis, then normalizes the sum of word weights by dividing it by the square root of the squared sum plus 15. Absolute values below 0.20 and competing substantial positive and negative signals remain inconclusive. An explicit low, middle or high phrase takes priority over tone. The score bands follow the same thirds as blind comparison. A central score versus an end is inconclusive. Cases without a valid score or text are excluded. Report coverage as well as agreement. Inspect false matches caused by sarcasm, polysemy, split clauses or off-topic sentiment.
+
+Open an entry and choose **Teach a phrase** to save an item-specific rule. Use short phrases without identifiers, and label the meaning of the text independently of the recorded score. These rules apply locally across the study. They do not change the AI labels. The CSV includes all configured items, the matched terms, band, reason and settings. Store it privately. JSON backups retain the rules. **Export phrases** saves question names and phrase lists without responses. Review wording for identifiers. Use **Import phrases** to map rules onto another study, check each scale direction and apply them. The entry-level local category uses the same combination rule as blind review and covers only configured questions.
+
+## Learning from your reviews
+
+1. Reserve an independent validation set first. Keep notes, example wording and phrase rules from that set out of development. For repeated measures, hold out whole participants when possible.
+2. In Mixed methods, choose **Set up item-by-item comparison** and enter both meanings of every recorded scale. Blind review interprets each question independently. A clear match can coexist with an unmentioned item. A clear contradiction alongside a match yields Mixed.
+3. Save your overall category and a concise reason on development entries. Your category takes precedence in Results. For joint review, opt into saved examples each run. Fieldnotes ranks eligible examples by shared comment words (80%) and normalized score proximity (20%). It excludes current and validation participants, duplicate wording and comments over 350 characters. Up to three examples with brief notes guide each judgement. This is in-context learning. Model weights stay unchanged.
+4. Use **Recheck** for uncertain, disputed or outdated labels. For a controlled comparison, run **Validation → Compare another run** on the same held-out items. Check per-category recall, agreement with independent human consensus and the actual disagreements. Avoid tuning on that sample. If it informs changes, evaluate again on fresh cases.
